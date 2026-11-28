@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14532d">
+  <meta name="description" content="Controle de iluminação e temperatura do galinheiro">
+  <title>AviControl</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icone.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icone-192.png">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <!-- ================= CONECTAR (aparece antes de existir um equipamento) ================= -->
+  <section id="conectar" class="conectar oculto" aria-labelledby="conectar-titulo">
+    <div class="conectar-caixa">
+      <img src="icone.svg" alt="" class="conectar-logo" width="96" height="96">
+      <h1 id="conectar-titulo">AviControl</h1>
+      <p class="conectar-sub">Iluminação e temperatura do galinheiro</p>
+
+      <div id="cn-status" class="cn-status oculto" role="status"></div>
+
+      <button class="btn btn-largo primario btn-alto" id="cn-ble">
+        <span class="ico-btn">ᛒ</span> Procurar equipamento (Bluetooth)
+      </button>
+      <button class="btn btn-largo btn-alto oculto" id="cn-reconectar"></button>
+      <p class="dica" id="cn-ble-dica">Ligue o Bluetooth do celular e fique perto do equipamento.</p>
+
+      <div class="separador"><span>ou</span></div>
+
+      <a class="btn btn-largo btn-alto" id="cn-wifi" href="http://192.168.4.1/">
+        <span class="ico-btn">📶</span> Abrir pelo Wi-Fi do equipamento
+      </a>
+      <p class="dica">Primeiro conecte o celular à rede <b>Galinheiro-TCC</b>.</p>
+
+      <button class="btn btn-largo btn-alto secundario" id="cn-demo">
+        <span class="ico-btn">👀</span> Ver demonstração (sem equipamento)
+      </button>
+
+      <button class="btn btn-largo btn-alto secundario oculto" id="cn-instalar">
+        <span class="ico-btn">⬇</span> Instalar o aplicativo no celular
+      </button>
+      <p class="dica oculto" id="cn-ios">No iPhone: toque em <b>Compartilhar</b> e em <b>Adicionar à Tela de Início</b>.</p>
+    </div>
+  </section>
+
+  <header class="topo">
+    <div class="marca">AviControl</div>
+    <div class="topo-info">
+      <span id="topo-hora">--:--</span>
+      <button id="topo-conexao" class="selo-conexao" title="Conexão com o controlador">
+        <span class="ponto" id="topo-ponto"></span><span id="topo-transporte">--</span>
+      </button>
+    </div>
+  </header>
+
+  <div id="faixa-alarme" class="faixa-alarme oculto" role="alert">
+    <span id="faixa-alarme-texto">ALERTA</span>
+    <button id="faixa-silenciar" class="btn btn-pequeno">Silenciar</button>
+  </div>
+  <div id="faixa-offline" class="faixa-offline oculto">Sem comunicação com o controlador. Tentando de novo...</div>
+  <div id="faixa-simulacao" class="faixa-simulacao oculto">MODO SIMULAÇÃO: temperatura e umidade simuladas</div>
+  <div id="faixa-demo" class="faixa-demo oculto"><span>DEMONSTRAÇÃO: dados fictícios. Senha: <b>avicontrol</b></span>
+    <button class="btn btn-pequeno" id="faixa-demo-sair">Conectar equipamento</button></div>
+
+  <main>
+    <!-- ================= MONITOR ================= -->
+    <section id="tela-monitor" class="tela ativa">
+      <div class="cartao destaque">
+        <div class="rotulo">Temperatura</div>
+        <div class="temp-grande"><span id="m-temp">--</span><small> °C</small></div>
+        <div id="m-situacao" class="selo">--</div>
+        <div class="linha-info">Faixa: <b id="m-faixa">-- a -- °C</b></div>
+        <div class="linha-info">Sensor: <b id="m-fonte">--</b></div>
+      </div>
+
+      <div class="grade2">
+        <div class="cartao">
+          <div class="rotulo">Umidade</div>
+          <div class="valor-medio"><span id="m-umid">--</span> %</div>
+        </div>
+        <div class="cartao">
+          <div class="rotulo">Luz ativa</div>
+          <div class="valor-medio" id="m-saida">--</div>
+        </div>
+      </div>
+
+      <div class="cartao">
+        <div class="rotulo">Motivo</div>
+        <div id="m-motivo" class="texto-grande">--</div>
+      </div>
+
+      <div class="cartao lista-info">
+        <div><span>Modo</span><b id="m-modo">--</b></div>
+        <div><span>Fase / semana</span><b id="m-fase">--</b></div>
+        <div><span>Programa de luz</span><b id="m-horario">--</b></div>
+        <div><span>Regra luz 24 h</span><b id="m-24h">--</b></div>
+        <div><span>Alarme</span><b id="m-alarme">--</b></div>
+        <div><span>Relé reserva</span><b id="m-reserva">--</b></div>
+        <div><span>Hora do controlador</span><b id="m-hora">--</b></div>
+        <div><span>Última atualização</span><b id="m-atualizado">--</b></div>
+      </div>
+    </section>
+
+    <!-- ================= CONTROLE ================= -->
+    <section id="tela-controle" class="tela">
+      <div class="cartao">
+        <h2>Modo de operação</h2>
+        <div class="grupo-botoes" id="c-modos">
+          <button class="btn opcao" data-modo="AUTOMATICO">Automático</button>
+          <button class="btn opcao" data-modo="MANUAL">Manual</button>
+          <button class="btn opcao" data-modo="MONITORAMENTO">Monitoramento</button>
+        </div>
+        <p class="dica">Automático: decide pela hora e pela temperatura. Monitoramento: lâmpadas apagadas, só mede e alerta.</p>
+      </div>
+
+      <div class="cartao">
+        <h2>Saída manual</h2>
+        <div class="grupo-botoes grade2" id="c-saidas">
+          <button class="btn opcao" data-saida="DESLIGADA">Desligada</button>
+          <button class="btn opcao quente" data-saida="QUENTE">Quente</button>
+          <button class="btn opcao fria" data-saida="FRIA">Fria</button>
+          <button class="btn opcao" data-saida="QUENTE+FRIA">Quente + Fria</button>
+        </div>
+        <p class="dica">Escolher uma saída coloca o equipamento no modo MANUAL. Os relés respeitam 30 s entre trocas.</p>
+      </div>
+
+      <div class="cartao">
+        <h2>Alarme</h2>
+        <button class="btn btn-largo" id="c-silenciar">Silenciar alarme</button>
+        <p class="dica" id="c-alarme-info">--</p>
+      </div>
+
+      <div class="cartao">
+        <h2>Emergência</h2>
+        <button class="btn btn-largo perigo" id="c-apagar">Apagar tudo</button>
+        <p class="dica">Desliga as lâmpadas e o relé reserva e passa para MONITORAMENTO.</p>
+      </div>
+
+      <div class="cartao">
+        <h2>Relé reserva (IN3)</h2>
+        <p>Estado: <b id="c-reserva-estado">--</b></p>
+        <button class="btn btn-largo" id="c-reserva">Ligar relé reserva</button>
+        <p class="dica">Reservado para um ventilador futuro. Começa sempre desligado ao ligar o equipamento.</p>
+      </div>
+
+      <div class="cartao">
+        <button class="btn btn-largo secundario" id="c-sair">Sair (encerrar login)</button>
+      </div>
+    </section>
+
+    <!-- ================= CONFIGURAÇÃO ================= -->
+    <section id="tela-config" class="tela">
+      <form id="form-config" novalidate>
+        <div class="cartao">
+          <h2>Lote</h2>
+          <label>Fase
+            <select id="cf-fase">
+              <option value="FRANGO">Frango de corte</option>
+              <option value="POEDEIRA">Poedeira em produção</option>
+            </select>
+          </label>
+          <label>Data de alojamento
+            <input type="date" id="cf-data">
+          </label>
+          <label>Semana
+            <select id="cf-semana">
+              <option value="0">Automática (pela data de alojamento)</option>
+              <option value="1">Fixar semana 1 (32–35 °C)</option>
+              <option value="2">Fixar semana 2 (29–32 °C)</option>
+              <option value="3">Fixar semana 3 (26–29 °C)</option>
+              <option value="4">Fixar semana 4 (23–26 °C)</option>
+              <option value="5">Fixar semana 5 (20–23 °C)</option>
+              <option value="6">Fixar semana 6 (19–21 °C)</option>
+            </select>
+          </label>
+          <p class="dica" id="cf-semana-atual"></p>
+          <div class="grade2 so-poedeira">
+            <label>Limite baixo (°C)<input type="number" step="0.5" id="cf-pmin" inputmode="decimal"></label>
+            <label>Limite alto (°C)<input type="number" step="0.5" id="cf-pmax" inputmode="decimal"></label>
+          </div>
+        </div>
+
+        <div class="cartao">
+          <h2>Programa de luz</h2>
+          <div class="sub">Frango – semana 1</div>
+          <div class="grade2">
+            <label>Liga<input type="time" id="cf-h1-liga"></label>
+            <label>Desliga<input type="time" id="cf-h1-desliga"></label>
+          </div>
+          <div class="sub">Frango – semanas 2 a 6</div>
+          <div class="grade2">
+            <label>Liga<input type="time" id="cf-h2-liga"></label>
+            <label>Desliga<input type="time" id="cf-h2-desliga"></label>
+          </div>
+          <div class="sub">Poedeira</div>
+          <div class="grade2">
+            <label>Liga<input type="time" id="cf-h3-liga"></label>
+            <label>Desliga<input type="time" id="cf-h3-desliga"></label>
+          </div>
+          <label>Transição QUENTE no início e no fim (min)
+            <input type="number" min="0" max="180" step="5" id="cf-transicao" inputmode="numeric">
+          </label>
+          <p class="dica">Os horários podem passar da meia-noite (ex.: liga 18:00, desliga 06:00).</p>
+        </div>
+
+        <div class="cartao">
+          <h2>Temperatura</h2>
+          <label class="chave">
+            <input type="checkbox" id="cf-24h">
+            <span>Luz 24 h pela temperatura</span>
+          </label>
+          <p class="dica">Ligada: abaixo da faixa acende a QUENTE, acima acende a FRIA e a luz nunca apaga. Desligada: só o horário, com período escuro.</p>
+          <label>Histerese (°C)
+            <input type="number" min="0.5" max="10" step="0.5" id="cf-histerese" inputmode="decimal">
+          </label>
+        </div>
+
+        <div class="cartao">
+          <h2>Lâmpadas (consumo)</h2>
+          <div class="grade2">
+            <label>Cada halógena (W)<input type="number" min="0" max="500" step="0.5" id="cf-pot-q" inputmode="decimal"></label>
+            <label>Cada LED (W)<input type="number" min="0" max="500" step="0.5" id="cf-pot-f" inputmode="decimal"></label>
+          </div>
+          <p class="dica">2 lâmpadas por circuito.</p>
+        </div>
+
+        <div class="erro oculto" id="cf-erro"></div>
+        <button type="submit" class="btn btn-largo primario">Salvar configuração</button>
+      </form>
+
+      <div class="cartao">
+        <h2>Relógio</h2>
+        <p>Hora do controlador: <b id="cf-hora-ctrl">--</b></p>
+        <p>Hora do celular: <b id="cf-hora-cel">--</b></p>
+        <button class="btn btn-largo" id="cf-rtc">Acertar pela hora do celular</button>
+      </div>
+
+      <form id="form-rede" class="cartao" novalidate>
+        <h2>Wi-Fi e senha</h2>
+        <label>Nova senha do aplicativo
+          <input type="password" id="cf-senha-app" autocomplete="new-password" placeholder="deixe vazio para manter">
+        </label>
+        <label>Nova senha do Wi-Fi "Galinheiro-TCC"
+          <input type="password" id="cf-senha-ap" autocomplete="new-password" placeholder="mín. 8 caracteres; vazio mantém">
+        </label>
+        <label>Rede da propriedade (opcional)
+          <input type="text" id="cf-sta-ssid" autocomplete="off" placeholder="nome da rede (vazio = não conectar)">
+        </label>
+        <label>Senha da rede da propriedade
+          <input type="password" id="cf-sta-senha" autocomplete="new-password" placeholder="vazio mantém a atual">
+        </label>
+        <p class="dica">Mudanças no Wi-Fi valem depois de reiniciar o equipamento.</p>
+        <div class="erro oculto" id="rd-erro"></div>
+        <button type="submit" class="btn btn-largo primario">Salvar Wi-Fi e senha</button>
+      </form>
+    </section>
+
+    <!-- ================= HISTÓRICO ================= -->
+    <section id="tela-historico" class="tela">
+      <div class="cartao">
+        <div class="grupo-botoes" id="h-periodo">
+          <button class="btn opcao selecionado" data-periodo="24h">24 horas</button>
+          <button class="btn opcao" data-periodo="7d">7 dias</button>
+        </div>
+        <canvas id="h-grafico" height="320" aria-label="Gráfico de temperatura e umidade"></canvas>
+        <div class="legenda">
+          <span><i class="cor-temp"></i>Temperatura</span>
+          <span><i class="cor-umid"></i>Umidade</span>
+          <span><i class="cor-quente"></i>Quente</span>
+          <span><i class="cor-fria"></i>Fria</span>
+          <span><i class="cor-alarme"></i>Alarme</span>
+        </div>
+        <p class="dica" id="h-info"></p>
+      </div>
+
+      <div class="cartao">
+        <h2>Tempo ligado e consumo</h2>
+        <table class="tabela">
+          <thead><tr><th>Circuito</th><th>Tempo</th><th>kWh</th></tr></thead>
+          <tbody>
+            <tr><td>Quente</td><td id="h-tq">--</td><td id="h-kq">--</td></tr>
+            <tr><td>Fria</td><td id="h-tf">--</td><td id="h-kf">--</td></tr>
+            <tr><td><b>Total</b></td><td></td><td id="h-kt">--</td></tr>
+          </tbody>
+        </table>
+        <p class="dica">Estimativa a partir dos registros do período.</p>
+      </div>
+
+      <div class="cartao">
+        <h2>Alarmes</h2>
+        <div id="h-alarmes" class="lista-alarmes">--</div>
+      </div>
+
+      <div class="cartao">
+        <button class="btn btn-largo" id="h-csv">Exportar CSV</button>
+      </div>
+    </section>
+
+    <!-- ================= SISTEMA ================= -->
+    <section id="tela-sistema" class="tela">
+      <div class="cartao lista-info" id="s-geral"></div>
+      <div class="cartao">
+        <h2>Sensores</h2>
+        <div class="lista-info" id="s-sensores"></div>
+      </div>
+      <div class="cartao">
+        <h2>Relés</h2>
+        <table class="tabela">
+          <thead><tr><th>Relé</th><th>Acionamentos</th><th>Horas</th></tr></thead>
+          <tbody id="s-reles"></tbody>
+        </table>
+      </div>
+      <div class="cartao">
+        <h2>Rede</h2>
+        <div class="lista-info" id="s-rede"></div>
+      </div>
+      <div class="cartao">
+        <h2>Conexão deste celular</h2>
+        <div class="lista-info" id="s-conexao"></div>
+        <button class="btn btn-largo secundario" id="s-desconectar">Desconectar / trocar de equipamento</button>
+      </div>
+      <div class="cartao">
+        <button class="btn btn-largo perigo" id="s-reiniciar">Reiniciar equipamento</button>
+      </div>
+    </section>
+  </main>
+
+  <nav class="abas">
+    <button class="aba ativa" data-tela="monitor"><span class="ico">🌡</span>Monitor</button>
+    <button class="aba" data-tela="controle"><span class="ico">💡</span>Controle</button>
+    <button class="aba" data-tela="config"><span class="ico">⚙</span>Config.</button>
+    <button class="aba" data-tela="historico"><span class="ico">📈</span>Histórico</button>
+    <button class="aba" data-tela="sistema"><span class="ico">ℹ</span>Sistema</button>
+  </nav>
+
+  <!-- Login -->
+  <div id="login" class="modal oculto" role="dialog" aria-modal="true" aria-labelledby="login-titulo">
+    <form id="form-login" class="modal-caixa">
+      <h2 id="login-titulo">Senha do aplicativo</h2>
+      <p class="dica">Necessária para controlar e configurar. A leitura é livre.</p>
+      <input type="password" id="login-senha" autocomplete="current-password" required>
+      <div class="erro oculto" id="login-erro"></div>
+      <div class="grade2">
+        <button type="button" class="btn secundario" id="login-cancelar">Cancelar</button>
+        <button type="submit" class="btn primario">Entrar</button>
+      </div>
+    </form>
+  </div>
+
+  <div id="aviso" class="aviso oculto" role="status"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
