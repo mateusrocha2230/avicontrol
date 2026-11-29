@@ -238,9 +238,12 @@ Ciclo não bloqueante: a cada **2 s** o ESP32 lê os sensores, decide a saída, 
 | Frango, semana 4 | 23–26 |
 | Frango, semana 5 | 20–23 |
 | Frango, semana 6 | 19–21 |
+| Pintinhas de postura (fase de cria), semanas 1 a 6 | mesmas faixas semanais do frango (32–35 → 19–21) |
 | Poedeira em produção | definida pelo usuário (padrão 20–28) |
 
 A semana avança sozinha a partir da **data de alojamento** (dia 0 a 6 = semana 1, e assim por diante; após a semana 6, fica na 6). A semana também pode ser **fixada** na configuração.
+
+**Pintinhas de postura (fase de cria):** futuras poedeiras da 1ª à 6ª semana de vida. Usam a curva semanal de aquecimento da Tabela 1 e um **programa de luz próprio**, com menos horas de luz que o frango (excesso de luz nessa fase adianta a maturidade das aves). Depois da 6ª semana, mude o tipo de criação no app (a faixa fica parada na semana 6).
 
 ### 6.3 Programa de luz (editável)
 
@@ -248,7 +251,11 @@ A semana avança sozinha a partir da **data de alojamento** (dia 0 a 6 = semana 
 |---|---|---|
 | Frango, semana 1 | 00:30 | 23:30 |
 | Frango, semanas 2–6 | 04:00 | 22:00 |
+| Pintinhas de postura (cria), semana 1 | 01:00 | 23:00 |
+| Pintinhas de postura (cria), semanas 2–6 | 05:00 | 19:00 |
 | Poedeira | 04:00 | 20:00 |
+
+> Os horários da fase de cria são uma **sugestão inicial**. Confira com o manual da linhagem das aves e ajuste no app.
 
 - **Transição:** nos primeiros e nos últimos 30 min do período (editável), a saída de horário é **QUENTE**; no restante, **FRIA**.
 - Os intervalos podem passar da meia-noite (ex.: liga 18:00, desliga 06:00).
@@ -361,7 +368,9 @@ Todos os campos são opcionais; envie só o que quer mudar.
   "horarios": {
     "frangoSemana1":   {"liga": "00:30", "desliga": "23:30"},
     "frangoSemana2a6": {"liga": "04:00", "desliga": "22:00"},
-    "poedeira":        {"liga": "04:00", "desliga": "20:00"}
+    "poedeira":        {"liga": "04:00", "desliga": "20:00"},
+    "criaSemana1":     {"liga": "01:00", "desliga": "23:00"},
+    "criaSemana2a6":   {"liga": "05:00", "desliga": "19:00"}
   },
   "transicaoMin": 30, "luz24h": true, "histerese": 2.0,
   "poedeira": {"min": 20.0, "max": 28.0},
@@ -377,7 +386,7 @@ Validação no ESP32:
 
 | Campo | Regra |
 |---|---|
-| `fase` | `FRANGO` ou `POEDEIRA` |
+| `fase` | `FRANGO`, `CRIA` (pintinhas de postura, fase de cria) ou `POEDEIRA` |
 | `dataAlojamento` | `AAAA-MM-DD`, ano 2020–2099 |
 | `semanaFixa` | 0 (automática) a 6 |
 | horários | `HH:MM`; ligar ≠ desligar |
@@ -563,3 +572,5 @@ Decisões tomadas onde o pedido estava ambíguo (sempre na opção mais segura):
 19. **iPhone:** o Safari não tem Web Bluetooth. No iPhone, use o navegador Bluefy ou o modo Wi-Fi.
 20. **Partição `huge_app`:** sem atualização pelo ar (OTA), que o projeto não usa, para caber Wi-Fi + Bluetooth com folga.
 21. **Modo demonstração** roda no próprio celular, com a mesma regra de controle simplificada (histerese, horário, alarme), 6× mais rápido que o real, para apresentações do TCC sem o equipamento.
+22. **Pintinhas de postura (fase de cria):** nome adotado porque "cria" é o termo da avicultura para as 6 primeiras semanas das futuras poedeiras (os pintinhos de frango já estão na categoria "Frango de corte"). Temperatura: mesma curva da Tabela 1. Luz: programa próprio, editável, com sugestão inicial de 01:00–23:00 na 1ª semana e 05:00–19:00 da 2ª à 6ª.
+23. **Atualização da configuração salva:** o firmware novo (configuração versão 2) lê a configuração gravada pelo firmware anterior (versão 1), converte e regrava, sem perder modo, horários, senhas nem Wi-Fi.

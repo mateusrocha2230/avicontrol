@@ -187,13 +187,15 @@
           <label>Tipo de criação
             <select id="cf-fase">
               <option value="FRANGO">Frango de corte</option>
-              <option value="POEDEIRA">Galinha poedeira</option>
+              <option value="CRIA">Pintinhas de postura (fase de cria, 1ª a 6ª semana)</option>
+              <option value="POEDEIRA">Galinha poedeira (em produção)</option>
             </select>
           </label>
-          <label>Dia em que os pintinhos chegaram
+          <p class="dica" id="cf-fase-dica"></p>
+          <label class="so-semanal">Dia em que os pintinhos chegaram
             <input type="date" id="cf-data">
           </label>
-          <label>Semana do lote
+          <label class="so-semanal">Semana do lote
             <select id="cf-semana">
               <option value="0">Automática (conta pela data acima)</option>
               <option value="1">Semana 1 (ideal 32 a 35 °C)</option>
@@ -204,7 +206,7 @@
               <option value="6">Semana 6 (ideal 19 a 21 °C)</option>
             </select>
           </label>
-          <p class="dica" id="cf-semana-atual"></p>
+          <p class="dica so-semanal" id="cf-semana-atual"></p>
           <div class="so-poedeira">
             <p class="sub">Temperatura ideal para as poedeiras</p>
             <div class="grade2">
@@ -216,20 +218,37 @@
 
         <div class="cartao">
           <h2>💡 Horário das luzes</h2>
-          <div class="sub">Frango, 1ª semana</div>
-          <div class="grade2">
-            <label>Acender às<input type="time" id="cf-h1-liga"></label>
-            <label>Apagar às<input type="time" id="cf-h1-desliga"></label>
+          <p class="dica">Mostrando os horários do tipo de criação escolhido acima.</p>
+          <div class="hor-FRANGO">
+            <div class="sub">Frango, 1ª semana</div>
+            <div class="grade2">
+              <label>Acender às<input type="time" id="cf-h1-liga"></label>
+              <label>Apagar às<input type="time" id="cf-h1-desliga"></label>
+            </div>
+            <div class="sub">Frango, da 2ª à 6ª semana</div>
+            <div class="grade2">
+              <label>Acender às<input type="time" id="cf-h2-liga"></label>
+              <label>Apagar às<input type="time" id="cf-h2-desliga"></label>
+            </div>
           </div>
-          <div class="sub">Frango, da 2ª à 6ª semana</div>
-          <div class="grade2">
-            <label>Acender às<input type="time" id="cf-h2-liga"></label>
-            <label>Apagar às<input type="time" id="cf-h2-desliga"></label>
+          <div class="hor-CRIA">
+            <div class="sub">Pintinhas de postura, 1ª semana</div>
+            <div class="grade2">
+              <label>Acender às<input type="time" id="cf-h4-liga"></label>
+              <label>Apagar às<input type="time" id="cf-h4-desliga"></label>
+            </div>
+            <div class="sub">Pintinhas de postura, da 2ª à 6ª semana</div>
+            <div class="grade2">
+              <label>Acender às<input type="time" id="cf-h5-liga"></label>
+              <label>Apagar às<input type="time" id="cf-h5-desliga"></label>
+            </div>
           </div>
-          <div class="sub">Galinha poedeira</div>
-          <div class="grade2">
-            <label>Acender às<input type="time" id="cf-h3-liga"></label>
-            <label>Apagar às<input type="time" id="cf-h3-desliga"></label>
+          <div class="hor-POEDEIRA">
+            <div class="sub">Galinha poedeira</div>
+            <div class="grade2">
+              <label>Acender às<input type="time" id="cf-h3-liga"></label>
+              <label>Apagar às<input type="time" id="cf-h3-desliga"></label>
+            </div>
           </div>
           <label>Minutos de luz quente ao acender e ao apagar
             <input type="number" min="0" max="180" step="5" id="cf-transicao" inputmode="numeric">

@@ -26,6 +26,62 @@ struct BlocoConfig {
   uint32_t crc;
 };
 
+// Formato antigo (CONFIG_VERSAO 1, firmware 1.0.0): só 3 horários.
+// Mantido aqui apenas para converter a configuração já gravada na placa.
+struct ConfigControleV1 {
+  avi::Fase fase;
+  uint8_t semanaFixa;
+  int32_t diaAlojamento;
+  avi::Horario horarios[3];
+  uint16_t transicaoMin;
+  bool luz24h;
+  float histerese;
+  avi::Faixa faixaPoedeira;
+};
+struct ConfiguracaoV1 {
+  uint16_t versao;
+  ConfigControleV1 ctrl;
+  avi::Modo modo;
+  avi::Saida saidaManual;
+  float potLampadaQuenteW;
+  float potLampadaFriaW;
+  char apSenha[64];
+  char staSsid[33];
+  char staSenha[64];
+  char appSenha[33];
+};
+struct BlocoConfigV1 {
+  ConfiguracaoV1 cfg;
+  uint32_t crc;
+};
+
+static bool converterDaV1(Configuracao& c) {
+  BlocoConfigV1 b;
+  if (prefs.getBytesLength("cfg") != sizeof(b)) return false;
+  if (prefs.getBytes("cfg", &b, sizeof(b)) != sizeof(b)) return false;
+  if (b.crc != crc32(reinterpret_cast<const uint8_t*>(&b.cfg), sizeof(b.cfg))) return false;
+  if (b.cfg.versao != 1) return false;
+  Configuracao n = configuracaoPadrao();  // horários da cria ficam com o padrão
+  n.ctrl.fase = b.cfg.ctrl.fase;
+  n.ctrl.semanaFixa = b.cfg.ctrl.semanaFixa;
+  n.ctrl.diaAlojamento = b.cfg.ctrl.diaAlojamento;
+  for (uint8_t i = 0; i < 3; i++) n.ctrl.horarios[i] = b.cfg.ctrl.horarios[i];
+  n.ctrl.transicaoMin = b.cfg.ctrl.transicaoMin;
+  n.ctrl.luz24h = b.cfg.ctrl.luz24h;
+  n.ctrl.histerese = b.cfg.ctrl.histerese;
+  n.ctrl.faixaPoedeira = b.cfg.ctrl.faixaPoedeira;
+  n.modo = b.cfg.modo;
+  n.saidaManual = b.cfg.saidaManual;
+  n.potLampadaQuenteW = b.cfg.potLampadaQuenteW;
+  n.potLampadaFriaW = b.cfg.potLampadaFriaW;
+  memcpy(n.apSenha, b.cfg.apSenha, sizeof(n.apSenha));
+  memcpy(n.staSsid, b.cfg.staSsid, sizeof(n.staSsid));
+  memcpy(n.staSenha, b.cfg.staSenha, sizeof(n.staSenha));
+  memcpy(n.appSenha, b.cfg.appSenha, sizeof(n.appSenha));
+  c = n;
+  return true;
+}
+
 struct BlocoContadores {
   ContadorRele c[NUM_RELES];
   uint32_t crc;
@@ -36,10 +92,20 @@ bool iniciar() {
   return aberto;
 }
 
+static bool salvarBloco(const Configuracao& c);
+
 bool carregarConfig(Configuracao& c) {
   if (!aberto) return false;
   BlocoConfig b;
-  if (prefs.getBytesLength("cfg") != sizeof(b)) return false;
+  if (prefs.getBytesLength("cfg") != sizeof(b)) {
+    // Configuração gravada por um firmware anterior? Converte e regrava.
+    Configuracao convertida;
+    if (!converterDaV1(convertida)) return false;
+    if (avi::validarConfig(convertida.ctrl) != nullptr) return false;
+    salvarBloco(convertida);
+    c = convertida;
+    return true;
+  }
   if (prefs.getBytes("cfg", &b, sizeof(b)) != sizeof(b)) return false;
   if (b.crc != crc32(reinterpret_cast<const uint8_t*>(&b.cfg), sizeof(b.cfg))) return false;
   if (b.cfg.versao != CONFIG_VERSAO) return false;
@@ -54,7 +120,9 @@ bool carregarConfig(Configuracao& c) {
   return true;
 }
 
-bool salvarConfig(const Configuracao& c) {
+bool salvarConfig(const Configuracao& c) { return salvarBloco(c); }
+
+static bool salvarBloco(const Configuracao& c) {
   if (!aberto) return false;
   BlocoConfig b;
   memset(&b, 0, sizeof(b));

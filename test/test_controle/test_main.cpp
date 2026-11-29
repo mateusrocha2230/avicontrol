@@ -37,6 +37,35 @@ void test_faixa_poedeira_usa_limites_do_usuario() {
   TEST_ASSERT_EQUAL_FLOAT(27.0f, f.max);
 }
 
+void test_fase_cria_pintinhas_de_postura() {
+  ConfigControle c = configPadrao();
+  c.fase = Fase::CRIA;
+  // Temperatura: mesma curva semanal da Tabela 1
+  TEST_ASSERT_EQUAL_FLOAT(32.0f, faixaAlvo(c, 1).min);
+  TEST_ASSERT_EQUAL_FLOAT(35.0f, faixaAlvo(c, 1).max);
+  TEST_ASSERT_EQUAL_FLOAT(26.0f, faixaAlvo(c, 3).min);
+  TEST_ASSERT_EQUAL_FLOAT(19.0f, faixaAlvo(c, 6).min);
+  // Horário próprio: semana 1 e semanas 2 a 6
+  TEST_ASSERT_EQUAL_UINT16(hm(1, 0), horarioAtivo(c, 1).liga);
+  TEST_ASSERT_EQUAL_UINT16(hm(23, 0), horarioAtivo(c, 1).desliga);
+  TEST_ASSERT_EQUAL_UINT16(hm(5, 0), horarioAtivo(c, 2).liga);
+  TEST_ASSERT_EQUAL_UINT16(hm(19, 0), horarioAtivo(c, 6).desliga);
+  // Não mistura com os horários do frango
+  c.horarios[HOR_CRIA_SEM2_6] = {hm(6, 0), hm(18, 0)};
+  TEST_ASSERT_EQUAL_UINT16(hm(6, 0), horarioAtivo(c, 4).liga);
+  c.fase = Fase::FRANGO;
+  TEST_ASSERT_EQUAL_UINT16(hm(4, 0), horarioAtivo(c, 4).liga);
+  // Textos e validação
+  Fase f;
+  TEST_ASSERT_TRUE(faseDeTexto("CRIA", f));
+  TEST_ASSERT_EQUAL(Fase::CRIA, f);
+  TEST_ASSERT_EQUAL_STRING("CRIA", nomeFase(Fase::CRIA));
+  c.fase = Fase::CRIA;
+  TEST_ASSERT_NULL(validarConfig(c));
+  c.horarios[HOR_CRIA_SEM1] = {hm(7, 0), hm(7, 0)};
+  TEST_ASSERT_NOT_NULL(validarConfig(c));
+}
+
 void test_semana_avanca_pela_data_de_alojamento() {
   const int32_t aloj = diasDesdeEpoch(2026, 11, 1);
   TEST_ASSERT_EQUAL_UINT8(1, semanaDoLote(aloj, aloj, 0));
@@ -382,6 +411,7 @@ int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_faixas_por_semana);
   RUN_TEST(test_faixa_poedeira_usa_limites_do_usuario);
+  RUN_TEST(test_fase_cria_pintinhas_de_postura);
   RUN_TEST(test_semana_avanca_pela_data_de_alojamento);
   RUN_TEST(test_datas);
   RUN_TEST(test_horario_normal);

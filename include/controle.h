@@ -25,7 +25,9 @@ constexpr uint8_t SEMANAS_FRANGO = 6;
 // ----------------------------------------------------------------------------
 enum class Modo : uint8_t { AUTOMATICO = 0, MANUAL = 1, MONITORAMENTO = 2 };
 enum class Saida : uint8_t { DESLIGADA = 0, QUENTE = 1, FRIA = 2, QUENTE_FRIA = 3 };
-enum class Fase : uint8_t { FRANGO = 0, POEDEIRA = 1 };
+// FRANGO: frango de corte | POEDEIRA: poedeira em produção |
+// CRIA: pintinhas de postura na fase de cria (1ª a 6ª semana)
+enum class Fase : uint8_t { FRANGO = 0, POEDEIRA = 1, CRIA = 2 };
 enum class EstadoTermico : uint8_t { NORMAL = 0, AQUECENDO = 1, ESFRIANDO = 2 };
 enum class FonteTemp : uint8_t { NENHUMA = 0, DS18B20 = 1, DHT22 = 2, SIMULADA = 3 };
 enum class TipoAlarme : uint8_t { NENHUM = 0, TEMP_BAIXA = 1, TEMP_ALTA = 2, SENSOR = 3 };
@@ -59,7 +61,9 @@ enum IndiceHorario : uint8_t {
   HOR_FRANGO_SEM1 = 0,
   HOR_FRANGO_SEM2_6 = 1,
   HOR_POEDEIRA = 2,
-  NUM_HORARIOS = 3
+  HOR_CRIA_SEM1 = 3,
+  HOR_CRIA_SEM2_6 = 4,
+  NUM_HORARIOS = 5
 };
 
 // Configuração usada pela lógica de controle
@@ -91,7 +95,7 @@ inline int32_t diaDoEpoch(uint32_t epochLocal) { return (int32_t)(epochLocal / 8
 // Fase do lote, faixa de temperatura e programa de luz
 // ----------------------------------------------------------------------------
 uint8_t semanaDoLote(int32_t diaHoje, int32_t diaAlojamento, uint8_t semanaFixa);
-Faixa faixaFrango(uint8_t semana);
+Faixa faixaFrango(uint8_t semana);  // Tabela 1 (também usada na cria)
 Faixa faixaAlvo(const ConfigControle& c, uint8_t semana);
 Horario horarioAtivo(const ConfigControle& c, uint8_t semana);
 bool dentroDoHorario(uint16_t minuto, Horario h);

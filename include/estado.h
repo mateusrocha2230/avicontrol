@@ -15,7 +15,8 @@
 
 #include "controle.h"
 
-constexpr uint16_t CONFIG_VERSAO = 1;
+// v1: 3 horários | v2: + horários da fase de cria (a v1 é convertida ao ler)
+constexpr uint16_t CONFIG_VERSAO = 2;
 
 // Tudo o que é persistido na flash (Preferences)
 struct Configuracao {

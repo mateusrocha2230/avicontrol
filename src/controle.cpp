@@ -21,6 +21,8 @@ ConfigControle configPadrao() {
   c.horarios[HOR_FRANGO_SEM1] = {0 * 60 + 30, 23 * 60 + 30};   // 00:30 - 23:30
   c.horarios[HOR_FRANGO_SEM2_6] = {4 * 60, 22 * 60};           // 04:00 - 22:00
   c.horarios[HOR_POEDEIRA] = {4 * 60, 20 * 60};                // 04:00 - 20:00
+  c.horarios[HOR_CRIA_SEM1] = {1 * 60, 23 * 60};               // 01:00 - 23:00 (sugestão)
+  c.horarios[HOR_CRIA_SEM2_6] = {5 * 60, 19 * 60};             // 05:00 - 19:00 (sugestão)
   c.transicaoMin = 30;
   c.luz24h = true;
   c.histerese = 2.0f;
@@ -107,11 +109,12 @@ Faixa faixaFrango(uint8_t semana) {
 
 Faixa faixaAlvo(const ConfigControle& c, uint8_t semana) {
   if (c.fase == Fase::POEDEIRA) return c.faixaPoedeira;
-  return faixaFrango(semana);
+  return faixaFrango(semana);  // frango e cria: curva semanal de aquecimento
 }
 
 Horario horarioAtivo(const ConfigControle& c, uint8_t semana) {
   if (c.fase == Fase::POEDEIRA) return c.horarios[HOR_POEDEIRA];
+  if (c.fase == Fase::CRIA) return c.horarios[semana <= 1 ? HOR_CRIA_SEM1 : HOR_CRIA_SEM2_6];
   if (semana <= 1) return c.horarios[HOR_FRANGO_SEM1];
   return c.horarios[HOR_FRANGO_SEM2_6];
 }
@@ -372,7 +375,7 @@ float simularUmidade(float t) {
 // Validação
 // ----------------------------------------------------------------------------
 const char* validarConfig(const ConfigControle& c) {
-  if (c.fase != Fase::FRANGO && c.fase != Fase::POEDEIRA) return "Fase inválida.";
+  if (c.fase != Fase::FRANGO && c.fase != Fase::POEDEIRA && c.fase != Fase::CRIA) return "Fase inválida.";
   if (c.semanaFixa > SEMANAS_FRANGO) return "Semana fixa deve ser 0 (automática) ou de 1 a 6.";
   if (c.diaAlojamento != 0) {
     int a;
@@ -445,7 +448,14 @@ const char* nomeSaida(Saida s) {
   return "?";
 }
 
-const char* nomeFase(Fase f) { return (f == Fase::POEDEIRA) ? "POEDEIRA" : "FRANGO"; }
+const char* nomeFase(Fase f) {
+  switch (f) {
+    case Fase::POEDEIRA: return "POEDEIRA";
+    case Fase::CRIA: return "CRIA";
+    case Fase::FRANGO: break;
+  }
+  return "FRANGO";
+}
 
 const char* nomeFonte(FonteTemp f) {
   switch (f) {
@@ -497,6 +507,7 @@ bool faseDeTexto(const char* t, Fase& f) {
   if (t == nullptr) return false;
   if (strcmp(t, "FRANGO") == 0) { f = Fase::FRANGO; return true; }
   if (strcmp(t, "POEDEIRA") == 0) { f = Fase::POEDEIRA; return true; }
+  if (strcmp(t, "CRIA") == 0) { f = Fase::CRIA; return true; }
   return false;
 }
 

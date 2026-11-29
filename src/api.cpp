@@ -417,6 +417,8 @@ static void apiConfigGet(const RequisicaoApi&, RespostaApi& r) {
   horarioJson(d["horarios"]["frangoSemana1"].to<JsonObject>(), c.ctrl.horarios[HOR_FRANGO_SEM1]);
   horarioJson(d["horarios"]["frangoSemana2a6"].to<JsonObject>(), c.ctrl.horarios[HOR_FRANGO_SEM2_6]);
   horarioJson(d["horarios"]["poedeira"].to<JsonObject>(), c.ctrl.horarios[HOR_POEDEIRA]);
+  horarioJson(d["horarios"]["criaSemana1"].to<JsonObject>(), c.ctrl.horarios[HOR_CRIA_SEM1]);
+  horarioJson(d["horarios"]["criaSemana2a6"].to<JsonObject>(), c.ctrl.horarios[HOR_CRIA_SEM2_6]);
   d["transicaoMin"] = c.ctrl.transicaoMin;
   d["luz24h"] = c.ctrl.luz24h;
   d["histerese"] = num1(c.ctrl.histerese);
@@ -465,7 +467,7 @@ static const char* aplicarConfig(const JsonDocument& doc, Configuracao& c, bool&
   const char* e = nullptr;
   ConfigControle& k = c.ctrl;
 
-  if (!doc["fase"].isNull() && !faseDeTexto(doc["fase"].as<const char*>(), k.fase)) return "fase deve ser FRANGO ou POEDEIRA.";
+  if (!doc["fase"].isNull() && !faseDeTexto(doc["fase"].as<const char*>(), k.fase)) return "fase deve ser FRANGO, CRIA ou POEDEIRA.";
   if (!doc["dataAlojamento"].isNull()) {
     int32_t dias;
     if (!lerDataIso(doc["dataAlojamento"].as<const char*>(), dias)) return "dataAlojamento inválida (use AAAA-MM-DD).";
@@ -482,6 +484,8 @@ static const char* aplicarConfig(const JsonDocument& doc, Configuracao& c, bool&
     if ((e = lerHorario(hs["frangoSemana1"], k.horarios[HOR_FRANGO_SEM1])) != nullptr) return e;
     if ((e = lerHorario(hs["frangoSemana2a6"], k.horarios[HOR_FRANGO_SEM2_6])) != nullptr) return e;
     if ((e = lerHorario(hs["poedeira"], k.horarios[HOR_POEDEIRA])) != nullptr) return e;
+    if ((e = lerHorario(hs["criaSemana1"], k.horarios[HOR_CRIA_SEM1])) != nullptr) return e;
+    if ((e = lerHorario(hs["criaSemana2a6"], k.horarios[HOR_CRIA_SEM2_6])) != nullptr) return e;
   }
   if (!doc["transicaoMin"].isNull()) {
     if (!doc["transicaoMin"].is<int>()) return "transicaoMin deve ser um número inteiro de minutos.";

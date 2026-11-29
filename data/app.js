@@ -272,7 +272,8 @@
     this.cfg = {
       fase: 'FRANGO', dataAlojamento: hojeIso(-15), semanaFixa: 0,
       horarios: { frangoSemana1: { liga: '00:30', desliga: '23:30' }, frangoSemana2a6: { liga: '04:00', desliga: '22:00' },
-                  poedeira: { liga: '04:00', desliga: '20:00' } },
+                  poedeira: { liga: '04:00', desliga: '20:00' },
+                  criaSemana1: { liga: '01:00', desliga: '23:00' }, criaSemana2a6: { liga: '05:00', desliga: '19:00' } },
       transicaoMin: 30, luz24h: true, histerese: 2.0, poedeira: { min: 20.0, max: 28.0 },
       potencia: { quente: 20.0, fria: 3.0 }, lampadasPorCircuito: 2,
       wifi: { apSsid: 'Galinheiro-TCC', staSsid: '', staSenhaDefinida: false }
@@ -290,6 +291,7 @@
   };
   TransporteDemo.prototype._horario = function () {
     if (this.cfg.fase === 'POEDEIRA') return this.cfg.horarios.poedeira;
+    if (this.cfg.fase === 'CRIA') return this._semana() <= 1 ? this.cfg.horarios.criaSemana1 : this.cfg.horarios.criaSemana2a6;
     return this._semana() <= 1 ? this.cfg.horarios.frangoSemana1 : this.cfg.horarios.frangoSemana2a6;
   };
   TransporteDemo.prototype._saidaHorario = function (min) {
@@ -733,7 +735,8 @@
     // Mais detalhes
     texto('m-situacao', { 'abaixo': 'abaixo do ideal', 'dentro': 'dentro do ideal', 'acima': 'acima do ideal', 'sem leitura': 'sem medição' }[e.situacao] || '--');
     texto('m-modo', nomeModo(e.modo));
-    texto('m-fase', e.fase === 'POEDEIRA' ? 'Galinha poedeira' : ('Frango, semana ' + e.semana + (e.semanaFixa ? ' (escolhida à mão)' : '')));
+    var nomeCriacao = { FRANGO: 'Frango', CRIA: 'Pintinhas de postura (cria)', POEDEIRA: 'Galinha poedeira' }[e.fase] || e.fase;
+    texto('m-fase', e.fase === 'POEDEIRA' ? nomeCriacao : (nomeCriacao + ', semana ' + e.semana + (e.semanaFixa ? ' (escolhida à mão)' : '')));
     texto('m-horario', 'acende ' + e.horario.liga + ', apaga ' + e.horario.desliga);
     texto('m-24h', e.luz24h ? 'sim' : 'não');
     var txtAlarme = e.alarme.ativo ? nomeAlarme(e.alarme.detalhe) + (e.alarme.silenciado ? ' (som desligado)' : '') : 'nenhum';
@@ -805,10 +808,20 @@
   // ===========================================================================
   // Configuração
   // ===========================================================================
+  var DICA_FASE = {
+    FRANGO: 'Frango para abate. A temperatura ideal baixa a cada semana, da 1ª à 6ª.',
+    CRIA: 'Futuras poedeiras nas primeiras 6 semanas de vida. A temperatura ideal baixa a cada semana, como no frango, mas com menos horas de luz.',
+    POEDEIRA: 'Galinhas já botando ovos. Você escolhe a temperatura mínima e máxima.'
+  };
   function ajustarCamposFase() {
-    var poedeira = $('cf-fase').value === 'POEDEIRA';
-    var els = document.querySelectorAll('.so-poedeira');
-    for (var i = 0; i < els.length; i++) mostrar(els[i], poedeira);
+    var fase = $('cf-fase').value;
+    function vis(sel, sim) { var els = document.querySelectorAll(sel); for (var i = 0; i < els.length; i++) mostrar(els[i], sim); }
+    vis('.so-poedeira', fase === 'POEDEIRA');
+    vis('.so-semanal', fase !== 'POEDEIRA');
+    vis('.hor-FRANGO', fase === 'FRANGO');
+    vis('.hor-CRIA', fase === 'CRIA');
+    vis('.hor-POEDEIRA', fase === 'POEDEIRA');
+    texto('cf-fase-dica', DICA_FASE[fase] || '');
   }
   $('cf-fase').addEventListener('change', ajustarCamposFase);
 
@@ -827,6 +840,15 @@
       $('cf-h2-desliga').value = c.horarios.frangoSemana2a6.desliga;
       $('cf-h3-liga').value = c.horarios.poedeira.liga;
       $('cf-h3-desliga').value = c.horarios.poedeira.desliga;
+      // Aparelho com firmware antigo não tem a fase de cria
+      var temCria = !!c.horarios.criaSemana1;
+      $('cf-fase').querySelector('option[value="CRIA"]').disabled = !temCria;
+      if (temCria) {
+        $('cf-h4-liga').value = c.horarios.criaSemana1.liga;
+        $('cf-h4-desliga').value = c.horarios.criaSemana1.desliga;
+        $('cf-h5-liga').value = c.horarios.criaSemana2a6.liga;
+        $('cf-h5-desliga').value = c.horarios.criaSemana2a6.desliga;
+      }
       $('cf-transicao').value = c.transicaoMin;
       $('cf-24h').checked = !!c.luz24h;
       $('cf-histerese').value = c.histerese;
@@ -861,6 +883,10 @@
       potencia: { quente: num('cf-pot-q'), fria: num('cf-pot-f') }
     };
     if ($('cf-data').value) corpo.dataAlojamento = $('cf-data').value;
+    if ($('cf-h4-liga').value) {
+      corpo.horarios.criaSemana1 = { liga: $('cf-h4-liga').value, desliga: $('cf-h4-desliga').value };
+      corpo.horarios.criaSemana2a6 = { liga: $('cf-h5-liga').value, desliga: $('cf-h5-desliga').value };
+    }
     var msgs = [];  // verificação rápida (o ESP32 valida de novo)
     if (isNaN(corpo.transicaoMin)) msgs.push('Informe a transição em minutos.');
     if (isNaN(corpo.histerese)) msgs.push('Informe a histerese.');
