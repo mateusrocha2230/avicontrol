@@ -300,15 +300,17 @@ Contadores de acionamentos e tempo ligado dos relés são gravados a cada 10 min
 
 ## 7. Telas do aplicativo
 
+A interface usa **linguagem do dia a dia**, para qualquer pessoa entender. O que é técnico continua disponível, dentro de seções **"Mais detalhes"** / **"Informações técnicas"** que abrem com um toque.
+
 | Tela | Conteúdo |
 |---|---|
-| **Monitor** | temperatura grande com faixa e indicação **abaixo / dentro / acima**, umidade, luz ativa e **motivo** (ex.: "aquecendo até 28.0 °C"), modo, fase/semana, programa de luz, sensor em uso, alarme, relé reserva, hora do controlador e hora da última atualização |
-| **Controle** | troca de modo, saída manual, silenciar alarme, **Apagar tudo** (vai para MONITORAMENTO e desliga o reserva) e relé reserva (com confirmação) |
-| **Config.** | fase, data de alojamento ou semana fixa, limites da poedeira, horários, transição, regra 24 h, histerese, potência de cada lâmpada, **acerto do relógio pela hora do celular**, Wi-Fi e senhas |
-| **Histórico** | gráfico em `<canvas>` (24 h ou 7 dias) de temperatura e umidade, faixas de QUENTE, FRIA e alarme, tempo ligado e consumo estimado (kWh) de cada circuito, lista de alarmes (início, fim, duração, tipo) e **Exportar CSV** |
-| **Sistema** | versão, tempo ligado, último motivo de reinício, memória livre, armazenamento, RSSI, acionamentos e horas de cada relé, diferença DS18B20 × DHT22 (alerta se > 2 °C), estado do RTC e **Reiniciar** |
+| **Início** (Monitor) | cartão grande com a situação em uma frase: **✅ Tudo certo**, **🥶 Temperatura BAIXA DEMAIS**, **🥵 Temperatura ALTA DEMAIS** ou **⚠️ Problema no sensor**, com o valor e o limite ideal; temperatura grande com **régua de cores** (frio / ideal / quente); umidade; luz acesa; frase explicando **o que o aparelho está fazendo** (ex.: "Está frio. A luz quente está acesa para aquecer até 28,0 °C."). Em *Mais detalhes*: modo, criação/semana, horário das luzes, regra 24 h, aviso, sensor em uso, tomada extra, hora do aparelho, hora da atualização e o motivo técnico |
+| **Luzes** (Controle) | como o aparelho deve funcionar (**Automático**, **Manual**, **Só observar**), escolher as luzes no manual (Apagadas, Quente, Fria, As duas), **parar o som do alarme**, **Apagar todas as luzes** (vai para "Só observar" e desliga a tomada extra) e tomada extra/relé reserva (com confirmação) |
+| **Ajustes** (Configuração) | tipo de criação, dia em que os pintinhos chegaram ou semana escolhida à mão, temperatura ideal da poedeira, horário de acender/apagar, minutos de luz quente, luz o dia todo pela temperatura (regra 24 h), folga de temperatura (histerese), potência das lâmpadas, **usar a hora do celular**; senhas e Wi-Fi em *avançado* |
+| **Histórico** | gráfico em `<canvas>` (último dia ou última semana) de temperatura e umidade, faixas de luz quente, luz fria e alarme, tempo de luz acesa e gasto de energia (kWh), **avisos que aconteceram** (🥶 baixa demais, 🥵 alta demais, ⚠️ sensor; início, fim, duração) e **Baixar planilha (CSV)** |
+| **Aparelho** (Sistema) | resumo com ✓/✗: tempo funcionando, sonda, sensor de umidade, se os sensores concordam (diferença > 2 °C), relógio; conexão deste celular. Em *Informações técnicas*: versão, motivo do último reinício, memória, armazenamento, acionamentos e horas de cada relé, rede, RSSI, Bluetooth. Botão **Reiniciar** |
 
-O estado é atualizado a cada **3 s** (polling). Uma faixa vermelha no topo mostra o alarme ativo em qualquer tela; uma faixa cinza avisa quando o controlador não responde.
+O estado é atualizado a cada **3 s** (polling). Uma faixa no topo de qualquer tela mostra o alarme ativo e **diz se a temperatura está baixa ou alta demais** (azul para frio, vermelha para calor), com o botão **Parar o som**; uma faixa cinza avisa quando o aparelho não responde.
 
 ## 8. API REST
 
@@ -331,14 +333,15 @@ Cabeçalho `X-Token`. Encerra a sessão.
   "temperatura": 26.7, "fonte": "DS18B20", "sensorReserva": false, "umidade": 65,
   "faixa": {"min": 26.0, "max": 29.0}, "situacao": "dentro",
   "modo": "AUTOMATICO", "saida": "FRIA", "saidaDesejada": "FRIA", "saidaManual": "DESLIGADA",
-  "motivo": "programa de luz: dentro do horário", "estadoTermico": "NORMAL",
+  "motivo": "programa de luz: dentro do horário", "motivoCodigo": "HORARIO", "alvo": null,
+  "aguardandoRele": false, "estadoTermico": "NORMAL",
   "fase": "FRANGO", "semana": 3, "semanaFixa": 0, "luz24h": true,
   "horario": {"liga": "04:00", "desliga": "22:00"},
   "alarme": {"ativo": false, "tipo": "NENHUM", "detalhe": "NENHUM", "silenciado": false},
   "reserva": false, "reservaDesejada": false, "uptime": 3600
 }
 ```
-`temperatura` e `umidade` são `null` sem leitura válida. `situacao`: `abaixo`, `dentro`, `acima` ou `sem leitura`. `saida` é o estado real dos relés; `saidaDesejada` pode diferir durante a proteção de 30 s. `alarme.tipo`: `NENHUM`, `TEMPERATURA` ou `SENSOR`; `detalhe`: `TEMP_BAIXA`, `TEMP_ALTA`, `SENSOR`.
+`temperatura` e `umidade` são `null` sem leitura válida. `situacao`: `abaixo`, `dentro`, `acima` ou `sem leitura`. `saida` é o estado real dos relés; `saidaDesejada` pode diferir durante a proteção de 30 s. `alarme.tipo`: `NENHUM`, `TEMPERATURA` ou `SENSOR`; `detalhe`: `TEMP_BAIXA`, `TEMP_ALTA`, `SENSOR`. `motivoCodigo` (`MANUAL`, `MONITORAMENTO`, `HORARIO_TRANSICAO`, `HORARIO`, `ESCURO`, `FORA_HORARIO_24H`, `AQUECENDO`, `ESFRIANDO`, `SEM_SENSOR`, `SEM_HORA`) e `alvo` (°C, em AQUECENDO/ESFRIANDO) servem para o aplicativo montar a frase em linguagem simples; `aguardandoRele` indica troca esperando a proteção de 30 s.
 
 ### `POST /api/controle` *(login)*
 Todos os campos são opcionais; envie só o que quer mudar.
@@ -452,7 +455,7 @@ curl -s -X POST http://192.168.4.1/api/controle -H "X-Token: $TOKEN" \
 26.7 C            (texto grande; "-- C" sem leitura)
 UR: 65 %          ("RESERVA" à direita quando usa o DHT22)
 Luz: FRIA
-ALERTA: TEMPERATURA   (ou "ALERTA: SENSOR"; só quando há alarme)
+ALERTA: TEMP. BAIXA   (ou "ALERTA: TEMP. ALTA" / "ALERTA: SENSOR"; só quando há alarme)
 ```
 
 ### Serial (115200)

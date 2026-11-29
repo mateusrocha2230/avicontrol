@@ -88,7 +88,11 @@ void desenhar(const EstadoSistema& e, avi::Modo modo) {
   // Alerta
   if (avi::alarmeAtivo(e.alarme)) {
     oled.setCursor(0, 56);
-    oled.print(e.alarme.tipo == avi::TipoAlarme::SENSOR ? "ALERTA: SENSOR" : "ALERTA: TEMPERATURA");
+    const char* aviso = "ALERTA: TEMPERATURA";
+    if (e.alarme.tipo == avi::TipoAlarme::SENSOR) aviso = "ALERTA: SENSOR";
+    else if (e.alarme.tipo == avi::TipoAlarme::TEMP_BAIXA) aviso = "ALERTA: TEMP. BAIXA";
+    else if (e.alarme.tipo == avi::TipoAlarme::TEMP_ALTA) aviso = "ALERTA: TEMP. ALTA";
+    oled.print(aviso);
   }
   oled.display();
 }

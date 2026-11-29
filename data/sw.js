@@ -1,6 +1,6 @@
 /* AviControl - service worker: guarda o aplicativo no celular para abrir sem internet.
  * As chamadas /api/ nunca passam pelo cache. Ao publicar uma nova versão, troque VERSAO. */
-var VERSAO = 'avicontrol-v2';
+var VERSAO = 'avicontrol-v3';
 var ARQUIVOS = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest', 'icone.svg', 'icone-192.png', 'icone-512.png'];
 
 self.addEventListener('install', function (e) {

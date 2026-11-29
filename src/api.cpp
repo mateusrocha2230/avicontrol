@@ -187,6 +187,22 @@ static String textoMotivo(const EstadoSistema& e, const Configuracao& c) {
   return s;
 }
 
+static const char* codigoMotivo(Motivo m) {
+  switch (m) {
+    case Motivo::MANUAL: return "MANUAL";
+    case Motivo::MONITORAMENTO: return "MONITORAMENTO";
+    case Motivo::HORARIO_TRANSICAO: return "HORARIO_TRANSICAO";
+    case Motivo::HORARIO: return "HORARIO";
+    case Motivo::ESCURO: return "ESCURO";
+    case Motivo::FORA_HORARIO_24H: return "FORA_HORARIO_24H";
+    case Motivo::AQUECENDO: return "AQUECENDO";
+    case Motivo::ESFRIANDO: return "ESFRIANDO";
+    case Motivo::SEM_SENSOR: return "SEM_SENSOR";
+    case Motivo::SEM_HORA: return "SEM_HORA";
+  }
+  return "?";
+}
+
 // ----------------------------------------------------------------------------
 // GET /api/estado
 // ----------------------------------------------------------------------------
@@ -237,6 +253,15 @@ static void apiEstado(const RequisicaoApi&, RespostaApi& r) {
   d["saidaDesejada"] = nomeSaida(e.saidaDesejada);
   d["saidaManual"] = nomeSaida(c.saidaManual);
   d["motivo"] = textoMotivo(e, c);
+  d["motivoCodigo"] = codigoMotivo(e.motivo);  // o aplicativo monta a frase simples
+  if (e.motivo == Motivo::AQUECENDO) {
+    d["alvo"] = num1(alvoAquecimento(e.faixa, c.ctrl.histerese));
+  } else if (e.motivo == Motivo::ESFRIANDO) {
+    d["alvo"] = num1(alvoResfriamento(e.faixa, c.ctrl.histerese));
+  } else {
+    d["alvo"] = nullptr;
+  }
+  d["aguardandoRele"] = e.saidaAtual != e.saidaDesejada;
   d["estadoTermico"] = nomeEstadoTermico(e.estadoTermico);
   d["fase"] = nomeFase(c.ctrl.fase);
   d["semana"] = e.semana;

@@ -61,8 +61,36 @@
     var d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
     return (d ? d + ' d ' : '') + h + ' h ' + dois(m) + ' min';
   }
-  function nomeSaida(s) { return { 'DESLIGADA': 'Desligada', 'QUENTE': 'Quente', 'FRIA': 'Fria', 'QUENTE+FRIA': 'Quente + Fria' }[s] || s; }
-  function nomeModo(m) { return { 'AUTOMATICO': 'Automático', 'MANUAL': 'Manual', 'MONITORAMENTO': 'Monitoramento' }[m] || m; }
+  // ---------------------------------------------------------------------------
+  // Textos em linguagem simples
+  // ---------------------------------------------------------------------------
+  function nomeSaida(s) { return { 'DESLIGADA': '⚫ Apagadas', 'QUENTE': '🔥 Quente', 'FRIA': '❄ Fria', 'QUENTE+FRIA': '🔥❄ As duas' }[s] || s; }
+  function saidaNaFrase(s) { return { 'DESLIGADA': 'todas apagadas', 'QUENTE': 'só a quente', 'FRIA': 'só a fria', 'QUENTE+FRIA': 'as duas acesas' }[s] || s; }
+  function nomeModo(m) { return { 'AUTOMATICO': 'Automático', 'MANUAL': 'Manual', 'MONITORAMENTO': 'Só observar' }[m] || m; }
+  function nomeAlarme(detalhe) {
+    return { 'TEMP_BAIXA': 'Temperatura baixa demais', 'TEMP_ALTA': 'Temperatura alta demais', 'SENSOR': 'Problema no sensor' }[detalhe] || 'Temperatura fora do ideal';
+  }
+  function grau(v) { return fmtNum(v, 1) + ' °C'; }
+
+  // O que o aparelho está fazendo, em uma frase
+  function fraseAcao(e) {
+    var alvo = (e.alvo !== null && e.alvo !== undefined) ? grau(e.alvo) : '';
+    var f = {
+      MONITORAMENTO: 'Está só observando: as luzes ficam apagadas. Continua medindo e avisando.',
+      MANUAL: 'Você escolheu as luzes (' + saidaNaFrase(e.saidaManual) + '). O aparelho não troca sozinho.',
+      AQUECENDO: 'Está frio. A luz quente está acesa para aquecer até ' + alvo + '.',
+      ESFRIANDO: 'Está quente. A luz quente foi apagada e só a fria fica acesa, até baixar para ' + alvo + '.',
+      HORARIO_TRANSICAO: 'Temperatura boa. É começo ou fim do dia: a luz quente fica acesa, como manda o horário.',
+      HORARIO: 'Temperatura boa. A luz fria está acesa, como manda o horário.',
+      ESCURO: 'Fora do horário de luz: as luzes ficam apagadas para as aves descansarem.',
+      FORA_HORARIO_24H: 'Temperatura boa. Fora do horário de luz, a luz quente fica acesa para manter o calor.',
+      SEM_SENSOR: 'Não está conseguindo medir a temperatura. Por segurança, segue o horário das luzes.',
+      SEM_HORA: 'O relógio está sem hora, então controla só pela temperatura. Acerte a hora em Ajustes.'
+    }[e.motivoCodigo];
+    if (!f) f = e.motivo;  // aparelho com firmware antigo
+    if (e.aguardandoRele) f += ' A troca das luzes acontece em até 30 segundos.';
+    return f;
+  }
 
   var timerAviso = null;
   function aviso(msg, erro) {
@@ -285,19 +313,21 @@
     if (this.termico === 'ESFRIANDO' && t <= Math.max(fx.min, fx.max - H)) this.termico = 'NORMAL';
     if (this.termico === 'NORMAL') this.termico = t < fx.min ? 'AQUECENDO' : (t > fx.max ? 'ESFRIANDO' : 'NORMAL');
     var sh = this._saidaHorario(Math.floor((epochLocalAgora() % 86400) / 60));
-    var auto, motivo;
-    if (!this.cfg.luz24h) { auto = sh; motivo = sh === 'DESLIGADA' ? 'programa de luz: período escuro' : 'programa de luz: dentro do horário'; }
-    else if (this.termico === 'AQUECENDO') { auto = 'QUENTE'; motivo = 'aquecendo até ' + fmtNum(Math.min(fx.max, fx.min + H), 1) + ' °C'; }
-    else if (this.termico === 'ESFRIANDO') { auto = 'FRIA'; motivo = 'esfriando até ' + fmtNum(Math.max(fx.min, fx.max - H), 1) + ' °C'; }
-    else if (sh === 'DESLIGADA') { auto = 'QUENTE'; motivo = 'fora do horário: luz 24 h mantém a QUENTE'; }
-    else { auto = sh; motivo = sh === 'QUENTE' ? 'programa de luz: transição (início/fim do período)' : 'programa de luz: dentro do horário'; }
-    if (this.modo === 'MONITORAMENTO') { this.saida = 'DESLIGADA'; motivo = 'monitoramento: lâmpadas apagadas'; }
-    else if (this.modo === 'MANUAL') { this.saida = this.saidaManual; motivo = 'escolha manual'; }
+    var auto, motivo, codigo, alvo = null;
+    function horario(s) { return s === 'DESLIGADA' ? 'ESCURO' : (s === 'QUENTE' ? 'HORARIO_TRANSICAO' : 'HORARIO'); }
+    if (!this.cfg.luz24h) { auto = sh; codigo = horario(sh); }
+    else if (this.termico === 'AQUECENDO') { auto = 'QUENTE'; codigo = 'AQUECENDO'; alvo = Math.min(fx.max, fx.min + H); }
+    else if (this.termico === 'ESFRIANDO') { auto = 'FRIA'; codigo = 'ESFRIANDO'; alvo = Math.max(fx.min, fx.max - H); }
+    else if (sh === 'DESLIGADA') { auto = 'QUENTE'; codigo = 'FORA_HORARIO_24H'; }
+    else { auto = sh; codigo = horario(sh); }
+    if (this.modo === 'MONITORAMENTO') { this.saida = 'DESLIGADA'; codigo = 'MONITORAMENTO'; alvo = null; }
+    else if (this.modo === 'MANUAL') { this.saida = this.saidaManual; codigo = 'MANUAL'; alvo = null; }
     else this.saida = auto;
+    motivo = codigo.toLowerCase().replace(/_/g, ' ') + (alvo !== null ? ' até ' + fmtNum(alvo, 1) + ' °C' : '');
     var foraFaixa = t < fx.min || t > fx.max;
     if (foraFaixa && this.alarmeInicio === null) this.alarmeInicio = epochLocalAgora();
     if (!foraFaixa) { this.alarmeInicio = null; this.silenciado = false; }
-    return { fx: fx, motivo: motivo };
+    return { fx: fx, motivo: motivo, codigo: codigo, alvo: alvo };
   };
 
   TransporteDemo.prototype._estado = function () {
@@ -310,7 +340,8 @@
       temperatura: t, fonte: 'DS18B20', sensorReserva: false, umidade: Math.round(70 - (t - 22) * 1.2),
       faixa: p.fx, situacao: t < p.fx.min ? 'abaixo' : (t > p.fx.max ? 'acima' : 'dentro'),
       modo: this.modo, saida: this.saida, saidaDesejada: this.saida, saidaManual: this.saidaManual,
-      motivo: p.motivo, estadoTermico: this.termico, fase: this.cfg.fase, semana: this._semana(),
+      motivo: p.motivo, motivoCodigo: p.codigo, alvo: p.alvo, aguardandoRele: false,
+      estadoTermico: this.termico, fase: this.cfg.fase, semana: this._semana(),
       semanaFixa: this.cfg.semanaFixa, luz24h: this.cfg.luz24h, horario: { liga: h.liga, desliga: h.desliga },
       alarme: { ativo: this.alarmeInicio !== null, tipo: this.alarmeInicio !== null ? 'TEMPERATURA' : 'NENHUM',
                 detalhe: this.alarmeInicio === null ? 'NENHUM' : (t < p.fx.min ? 'TEMP_BAIXA' : 'TEMP_ALTA'), silenciado: this.silenciado },
@@ -563,6 +594,7 @@
   // Login
   // ===========================================================================
   function abrirLogin() {
+    texto('login-titulo', 'Digite a senha');
     $('login-senha').value = '';
     mostrar($('login-erro'), false);
     mostrar($('login'), true);
@@ -636,48 +668,104 @@
     }).then(function () { pedindoEstado = false; });
   }
 
+  // Cartão grande do topo: situação geral em uma frase
+  function desenharSituacao(e) {
+    var temp = e.temperatura === null ? null : grau(e.temperatura);
+    var ic, tit, txt, cls;
+    if (e.alarme.ativo && e.alarme.tipo === 'SENSOR') {
+      cls = 'sensor'; ic = '⚠️'; tit = 'Problema no sensor de temperatura';
+      txt = 'O aparelho não está conseguindo medir a temperatura. Confira os fios dos sensores.';
+    } else if (e.alarme.ativo && e.alarme.detalhe === 'TEMP_BAIXA') {
+      cls = 'frio'; ic = '🥶'; tit = 'Temperatura BAIXA DEMAIS';
+      txt = 'Está ' + temp + '. O mínimo ideal é ' + grau(e.faixa.min) + '.';
+    } else if (e.alarme.ativo && e.alarme.detalhe === 'TEMP_ALTA') {
+      cls = 'quente'; ic = '🥵'; tit = 'Temperatura ALTA DEMAIS';
+      txt = 'Está ' + temp + '. O máximo ideal é ' + grau(e.faixa.max) + '.';
+    } else if (e.alarme.ativo) {
+      cls = 'quente'; ic = '⚠️'; tit = 'Temperatura fora do ideal';
+      txt = 'O ideal é de ' + grau(e.faixa.min) + ' a ' + grau(e.faixa.max) + '.';
+    } else {
+      cls = 'ok'; ic = '✅'; tit = 'Tudo certo';
+      txt = 'A temperatura está boa para as aves (' + fmtNum(e.faixa.min, 1) + ' a ' + grau(e.faixa.max) + ').';
+    }
+    $('st-card').className = 'cartao situacao ' + cls;
+    texto('st-icone', ic);
+    texto('st-titulo', tit);
+    texto('st-texto', txt);
+    var notas = [];
+    if (e.alarme.ativo && e.alarme.silenciado) notas.push('🔇 O som do alarme foi desligado. O aviso continua até a temperatura voltar ao normal.');
+    if (e.sensorReserva) notas.push('ℹ️ Usando o sensor reserva. Confira a sonda principal.');
+    if (!e.horaValida) notas.push('🕒 O relógio do aparelho está sem hora. Acerte em Ajustes.');
+    texto('st-nota', notas.join(' '));
+    mostrar($('st-nota'), notas.length > 0);
+  }
+
+  // Régua de cores: frio | ideal | quente, com um marcador na temperatura atual
+  function desenharRegua(e) {
+    var lo = e.faixa.min - 6, hi = e.faixa.max + 6, total = hi - lo;
+    $('g-frio').style.width = ((e.faixa.min - lo) / total * 100) + '%';
+    $('g-ideal').style.width = ((e.faixa.max - e.faixa.min) / total * 100) + '%';
+    $('g-quente').style.width = ((hi - e.faixa.max) / total * 100) + '%';
+    texto('g-min', '◀ mais frio');
+    texto('g-max', 'mais quente ▶');
+    var m = $('g-marcador');
+    if (e.temperatura === null) { mostrar(m, false); return; }
+    var pos = Math.max(0, Math.min(1, (e.temperatura - lo) / total));
+    m.style.left = (pos * 100) + '%';
+    mostrar(m, true);
+  }
+
   function desenharEstado(e) {
     var agora = new Date();
     texto('topo-hora', e.horaValida ? e.hora.substring(0, 5) : '--:--');
     mostrar($('faixa-simulacao'), !!e.simulacao);
 
+    // Início
+    desenharSituacao(e);
+    desenharRegua(e);
     texto('m-temp', e.temperatura === null ? '--' : fmtNum(e.temperatura, 1));
-    var sel = $('m-situacao');
-    var mapa = { 'abaixo': ['ABAIXO DA FAIXA', 'abaixo'], 'dentro': ['DENTRO DA FAIXA', 'dentro'],
-                 'acima': ['ACIMA DA FAIXA', 'acima'], 'sem leitura': ['SEM LEITURA', 'sem'] };
-    var s = mapa[e.situacao] || ['--', ''];
-    sel.textContent = s[0];
-    sel.className = 'selo ' + s[1];
-    texto('m-faixa', fmtNum(e.faixa.min, 1) + ' a ' + fmtNum(e.faixa.max, 1) + ' °C');
-    texto('m-fonte', e.fonte === 'NENHUMA' ? 'nenhum (falha)' : (e.fonte + (e.sensorReserva ? ' (reserva)' : ' (principal)')));
+    texto('m-faixa', fmtNum(e.faixa.min, 1) + ' a ' + grau(e.faixa.max));
     texto('m-umid', e.umidade === null ? '--' : e.umidade);
     texto('m-saida', nomeSaida(e.saida));
     $('m-saida').style.color = e.saida === 'QUENTE' ? 'var(--quente)' : (e.saida === 'FRIA' ? 'var(--fria)' : '');
-    texto('m-motivo', e.motivo);
+    texto('m-acao', fraseAcao(e));
+
+    // Mais detalhes
+    texto('m-situacao', { 'abaixo': 'abaixo do ideal', 'dentro': 'dentro do ideal', 'acima': 'acima do ideal', 'sem leitura': 'sem medição' }[e.situacao] || '--');
     texto('m-modo', nomeModo(e.modo));
-    texto('m-fase', e.fase === 'POEDEIRA' ? 'Poedeira' : ('Frango – semana ' + e.semana + (e.semanaFixa ? ' (fixa)' : '')));
-    texto('m-horario', e.horario.liga + ' às ' + e.horario.desliga);
-    texto('m-24h', e.luz24h ? 'ligada' : 'desligada');
-    var txtAlarme = 'normal';
-    if (e.alarme.ativo) txtAlarme = (e.alarme.tipo === 'SENSOR' ? 'SENSOR' : (e.alarme.detalhe === 'TEMP_BAIXA' ? 'TEMPERATURA BAIXA' : 'TEMPERATURA ALTA')) + (e.alarme.silenciado ? ' (silenciado)' : '');
+    texto('m-fase', e.fase === 'POEDEIRA' ? 'Galinha poedeira' : ('Frango, semana ' + e.semana + (e.semanaFixa ? ' (escolhida à mão)' : '')));
+    texto('m-horario', 'acende ' + e.horario.liga + ', apaga ' + e.horario.desliga);
+    texto('m-24h', e.luz24h ? 'sim' : 'não');
+    var txtAlarme = e.alarme.ativo ? nomeAlarme(e.alarme.detalhe) + (e.alarme.silenciado ? ' (som desligado)' : '') : 'nenhum';
     texto('m-alarme', txtAlarme);
     $('m-alarme').style.color = e.alarme.ativo ? 'var(--alerta)' : 'var(--ok)';
-    texto('m-reserva', e.reserva ? 'ligado' : 'desligado');
-    texto('m-hora', e.horaValida ? (e.data + ' ' + e.hora) : 'sem hora (acerte em Config.)');
+    texto('m-fonte', e.fonte === 'NENHUMA' ? 'nenhum funcionando' : (e.sensorReserva ? 'reserva (DHT22)' : 'principal (sonda DS18B20)'));
+    texto('m-reserva', e.reserva ? 'ligada' : 'desligada');
+    texto('m-hora', e.horaValida ? (e.data + ' ' + e.hora) : 'sem hora (acerte em Ajustes)');
     texto('m-atualizado', dois(agora.getHours()) + ':' + dois(agora.getMinutes()) + ':' + dois(agora.getSeconds()));
+    texto('m-motivo', e.motivo);
 
-    mostrar($('faixa-alarme'), e.alarme.ativo);
-    texto('faixa-alarme-texto', 'ALERTA: ' + (e.alarme.tipo === 'SENSOR' ? 'SENSOR' : 'TEMPERATURA') + (e.alarme.silenciado ? ' (silenciado)' : ''));
+    // Faixa de alarme no topo de todas as telas
+    var faixa = $('faixa-alarme');
+    mostrar(faixa, e.alarme.ativo);
+    var txtFaixa = '⚠️ PROBLEMA NO SENSOR';
+    if (e.alarme.detalhe === 'TEMP_BAIXA') txtFaixa = '🥶 TEMPERATURA BAIXA DEMAIS' + (e.temperatura !== null ? ': ' + grau(e.temperatura) : '');
+    else if (e.alarme.detalhe === 'TEMP_ALTA') txtFaixa = '🥵 TEMPERATURA ALTA DEMAIS' + (e.temperatura !== null ? ': ' + grau(e.temperatura) : '');
+    texto('faixa-alarme-texto', txtFaixa + (e.alarme.silenciado ? ' (som desligado)' : ''));
+    faixa.classList.toggle('frio', e.alarme.detalhe === 'TEMP_BAIXA');
     mostrar($('faixa-silenciar'), e.alarme.ativo && !e.alarme.silenciado);
 
+    // Luzes
     marcar('#c-modos [data-modo]', 'data-modo', e.modo);
     marcar('#c-saidas [data-saida]', 'data-saida', e.modo === 'MANUAL' ? e.saidaManual : '');
     $('c-silenciar').disabled = !(e.alarme.ativo && !e.alarme.silenciado);
-    texto('c-alarme-info', e.alarme.ativo ? ('Alarme ativo: ' + txtAlarme + '. O aviso visual continua até a temperatura voltar à faixa.') : 'Nenhum alarme ativo.');
-    texto('c-reserva-estado', e.reserva ? 'LIGADO' : 'desligado');
-    $('c-reserva').textContent = e.reservaDesejada ? 'Desligar relé reserva' : 'Ligar relé reserva';
+    texto('c-alarme-info', !e.alarme.ativo ? 'Nenhum alarme agora.'
+      : (e.alarme.silenciado ? 'Som desligado (' + nomeAlarme(e.alarme.detalhe).toLowerCase() + '). O aviso continua na tela até a temperatura voltar ao normal; depois o alarme volta a funcionar sozinho.'
+                             : 'Alarme tocando: ' + nomeAlarme(e.alarme.detalhe).toLowerCase() + '.'));
+    texto('c-reserva-estado', e.reserva ? 'LIGADA' : 'desligada');
+    $('c-reserva').textContent = e.reservaDesejada ? 'Desligar tomada extra' : 'Ligar tomada extra';
 
-    texto('cf-hora-ctrl', e.horaValida ? (e.data + ' ' + e.hora) : 'sem hora válida');
+    texto('cf-hora-ctrl', e.horaValida ? (e.data + ' ' + e.hora) : 'sem hora');
   }
 
   function marcar(seletor, attr, valor) {
@@ -694,24 +782,24 @@
   }
   ligarCliques('#c-modos [data-modo]', function () {
     var m = this.getAttribute('data-modo');
-    if (m === 'MONITORAMENTO' && !confirm('Passar para MONITORAMENTO? As lâmpadas serão apagadas.')) return;
-    acao('POST', '/api/controle', { modo: m }, 'Modo: ' + nomeModo(m)).catch(function () {});
+    if (m === 'MONITORAMENTO' && !confirm('Passar para "Só observar"? As luzes vão apagar.')) return;
+    acao('POST', '/api/controle', { modo: m }, 'Agora: ' + nomeModo(m)).catch(function () {});
   });
   ligarCliques('#c-saidas [data-saida]', function () {
     var s = this.getAttribute('data-saida');
-    acao('POST', '/api/controle', { modo: 'MANUAL', saida: s }, 'Saída manual: ' + nomeSaida(s)).catch(function () {});
+    acao('POST', '/api/controle', { modo: 'MANUAL', saida: s }, 'Luzes: ' + saidaNaFrase(s)).catch(function () {});
   });
-  function silenciar() { acao('POST', '/api/controle', { silenciar: true }, 'Alarme silenciado.').catch(function () {}); }
+  function silenciar() { acao('POST', '/api/controle', { silenciar: true }, 'Som do alarme desligado.').catch(function () {}); }
   $('c-silenciar').addEventListener('click', silenciar);
   $('faixa-silenciar').addEventListener('click', silenciar);
   $('c-apagar').addEventListener('click', function () {
-    if (!confirm('Apagar todas as lâmpadas e o relé reserva? O equipamento vai para MONITORAMENTO.')) return;
-    acao('POST', '/api/controle', { apagarTudo: true }, 'Tudo apagado (MONITORAMENTO).').catch(function () {});
+    if (!confirm('Apagar todas as luzes e a tomada extra? O aparelho vai só observar.')) return;
+    acao('POST', '/api/controle', { apagarTudo: true }, 'Tudo apagado. O aparelho está só observando.').catch(function () {});
   });
   $('c-reserva').addEventListener('click', function () {
     var ligar = !(estado && estado.reservaDesejada);
-    if (!confirm(ligar ? 'Ligar o relé reserva (IN3)? Confirme que há uma carga segura ligada a ele.' : 'Desligar o relé reserva?')) return;
-    acao('POST', '/api/controle', { reserva: ligar }, ligar ? 'Relé reserva ligado.' : 'Relé reserva desligado.').catch(function () {});
+    if (!confirm(ligar ? 'Ligar a tomada extra? Confira se o que está ligado nela é seguro.' : 'Desligar a tomada extra?')) return;
+    acao('POST', '/api/controle', { reserva: ligar }, ligar ? 'Tomada extra ligada.' : 'Tomada extra desligada.').catch(function () {});
   });
 
   // ===========================================================================
@@ -948,7 +1036,7 @@
       if (saida === 2 || saida === 3) { g.fillStyle = cFria; g.fillRect(xa, yF + hF + 2, w, hF); }
       if (p[3] & 16) { g.fillStyle = cAlarme; g.fillRect(xa, yF + 2 * (hF + 2), w, hF); }
     }
-    texto('h-info', pts.length + ' registros' + (h.periodo === '7d' ? ' (1 ponto a cada 15 min)' : ' (1 a cada 5 min)') + '. Faixa verde = faixa alvo atual.');
+    texto('h-info', pts.length + ' medições' + (h.periodo === '7d' ? ' (1 a cada 15 min)' : ' (1 a cada 5 min)') + '. A faixa verde é a temperatura ideal.');
   }
 
   function calcularConsumo(h) {
@@ -974,8 +1062,8 @@
       var al = a.alarmes[i];
       var item = document.createElement('div');
       item.className = 'item';
-      var tipo = al.tipo === 'SENSOR' ? 'Sensor' : (al.detalhe === 'TEMP_BAIXA' ? 'Temperatura baixa' : 'Temperatura alta');
-      var fim = al.emCurso ? 'em curso' : (al.interrompido ? 'interrompido (queda de energia)' : fmtDataHora(al.fim));
+      var tipo = (al.detalhe === 'TEMP_BAIXA' ? '🥶 ' : (al.detalhe === 'TEMP_ALTA' ? '🥵 ' : '⚠️ ')) + nomeAlarme(al.detalhe);
+      var fim = al.emCurso ? 'ainda acontecendo' : (al.interrompido ? 'interrompido (faltou energia)' : fmtDataHora(al.fim));
       var t = document.createElement('div');
       t.className = 'tipo ' + al.tipo;
       t.textContent = tipo;
@@ -1008,12 +1096,22 @@
   function carregarSistema() {
     if (transporte) {
       linhasInfo('s-conexao', [
-        ['Tipo', { wifi: 'Wi-Fi (' + location.host + ')', bluetooth: 'Bluetooth', demo: 'Demonstração' }[transporte.nome]],
-        ['Equipamento', transporte.nome === 'bluetooth' ? transporte.rotulo : ((estado && estado.dispositivo) || '--')],
-        ['Login', token ? 'ativo' : 'não']
+        ['Conectado por', { wifi: 'Wi-Fi (' + location.host + ')', bluetooth: 'Bluetooth', demo: 'Demonstração' }[transporte.nome]],
+        ['Aparelho', transporte.nome === 'bluetooth' ? transporte.rotulo : ((estado && estado.dispositivo) || '--')],
+        ['Senha digitada', token ? 'sim' : 'não']
       ]);
     }
     api('GET', '/api/sistema').then(function (s) {
+      var OK = 'var(--ok)', RUIM = 'var(--alerta)', sen0 = s.sensores;
+      linhasInfo('s-resumo', [
+        ['Funcionando há', fmtUptime(s.uptime)],
+        ['Sonda de temperatura', sen0.ds18b20 === null ? '✗ com problema' : '✓ funcionando', sen0.ds18b20 === null ? RUIM : OK],
+        ['Sensor de umidade', sen0.dht22 === null ? '✗ com problema' : '✓ funcionando', sen0.dht22 === null ? RUIM : OK],
+        ['Os dois sensores concordam', sen0.diferenca === null ? '--' : (sen0.alertaDiferenca ? '✗ diferença de ' + grau(sen0.diferenca) : '✓ sim'), sen0.alertaDiferenca ? RUIM : (sen0.diferenca === null ? '' : OK)],
+        ['Relógio', s.rtc.presente && s.rtc.horaValida ? '✓ com a hora certa' : (s.rtc.presente ? '✗ acerte a hora em Ajustes' : '✗ relógio não encontrado'), s.rtc.presente && s.rtc.horaValida ? OK : RUIM],
+        ['Celulares no Wi-Fi do aparelho', s.wifi.clientes],
+        ['Versão do programa', s.versao]
+      ]);
       linhasInfo('s-geral', [
         ['Firmware', s.versao + (s.simulacao ? ' (simulação)' : '')],
         ['Compilado em', s.compilado],
@@ -1034,7 +1132,7 @@
       ]);
       var tb = $('s-reles');
       tb.innerHTML = '';
-      [['Quente (IN1)', s.reles.quente], ['Fria (IN2)', s.reles.fria], ['Reserva (IN3)', s.reles.reserva]].forEach(function (r) {
+      [['🔥 Quente (IN1)', s.reles.quente], ['❄ Fria (IN2)', s.reles.fria], ['Tomada extra (IN3)', s.reles.reserva]].forEach(function (r) {
         var tr = document.createElement('tr');
         [r[0], r[1].acionamentos, fmtNum(r[1].horas, 1)].forEach(function (v) {
           var td = document.createElement('td'); td.textContent = v; tr.appendChild(td);

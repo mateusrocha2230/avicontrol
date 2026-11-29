@@ -63,6 +63,7 @@ h2 { font-size: 1.15rem; margin: 0 0 12px; }
   padding: 12px 16px; font-weight: 700; display: flex; align-items: center; justify-content: space-between; gap: 8px;
 }
 .faixa-alarme { background: var(--alerta); color: #fff; }
+.faixa-alarme.frio { background: #1d4ed8; }
 .faixa-offline { background: #333; color: #fff; }
 .faixa-simulacao { background: var(--aviso); color: #000; }
 
@@ -181,6 +182,63 @@ canvas { width: 100%; display: block; margin-top: 12px; touch-action: pan-y; }
   font-weight: 700; text-align: center; box-shadow: 0 6px 20px rgba(0,0,0,.35);
 }
 .aviso.erro-aviso { background: var(--alerta); }
+
+/* ---------- Situação geral (frase grande no topo do Início) ---------- */
+.situacao { border-width: 3px; }
+.st-linha { display: flex; gap: 14px; align-items: center; }
+.st-icone { font-size: 2.6rem; line-height: 1; flex: none; }
+.st-titulo { font-size: 1.45rem; font-weight: 800; line-height: 1.2; }
+.st-texto { font-size: 1.05rem; margin-top: 4px; }
+.st-nota { margin-top: 12px; padding-top: 10px; border-top: 2px solid rgba(0,0,0,.15); font-weight: 600; }
+.situacao.ok { background: #dcfce7; border-color: var(--ok); color: #052e16; }
+.situacao.frio { background: #dbeafe; border-color: var(--fria); color: #172554; }
+.situacao.quente { background: #fee2e2; border-color: var(--alerta); color: #450a0a; }
+.situacao.sensor { background: #fef3c7; border-color: var(--aviso); color: #422006; }
+@media (prefers-color-scheme: dark) {
+  .situacao.ok { background: #052e16; color: #dcfce7; }
+  .situacao.frio { background: #172554; color: #dbeafe; }
+  .situacao.quente { background: #450a0a; color: #fee2e2; }
+  .situacao.sensor { background: #422006; color: #fef3c7; }
+  .st-nota { border-top-color: rgba(255,255,255,.2); }
+}
+
+/* ---------- Régua frio / ideal / quente ---------- */
+.regua { position: relative; display: flex; height: 34px; margin: 12px 0 4px; border-radius: 10px; overflow: hidden; }
+.regua-zona { display: flex; align-items: center; justify-content: center; color: #fff; font-weight: 800; font-size: .85rem; }
+.regua-zona.frio { background: var(--fria); }
+.regua-zona.ideal { background: var(--ok); }
+.regua-zona.quente { background: var(--quente); }
+.regua-marcador {
+  position: absolute; top: -2px; bottom: -2px; width: 8px; margin-left: -4px;
+  background: var(--texto); border: 2px solid var(--cartao); border-radius: 4px;
+  transition: left .6s ease;
+}
+.regua-legenda { display: flex; justify-content: space-between; font-size: .85rem; color: var(--texto-suave); }
+
+/* ---------- Opções grandes (modo de funcionamento) ---------- */
+.lista-opcoes { display: grid; gap: 10px; }
+.opcao-grande { justify-content: flex-start; text-align: left; gap: 14px; min-height: 76px; }
+.op-ico { font-size: 1.9rem; flex: none; }
+.op-txt { display: flex; flex-direction: column; gap: 2px; }
+.op-txt small { font-weight: 500; font-size: .92rem; opacity: .85; }
+.opcao small { font-weight: 500; }
+#form-config > .btn { margin-bottom: 12px; }
+#c-saidas { grid-template-columns: 1fr 1fr; }
+#c-saidas .opcao { flex-direction: column; gap: 2px; line-height: 1.2; }
+#c-saidas .opcao br { display: none; }
+.faixa-alarme .btn { flex: none; white-space: nowrap; }
+
+/* ---------- "Mais detalhes" ---------- */
+.detalhes summary {
+  cursor: pointer; font-weight: 800; font-size: 1.05rem; min-height: 32px;
+  display: flex; align-items: center; list-style: none;
+}
+.detalhes summary::-webkit-details-marker { display: none; }
+.detalhes summary::before { content: "▸"; margin-right: 10px; transition: transform .2s; }
+.detalhes[open] summary::before { transform: rotate(90deg); }
+.detalhes[open] summary { margin-bottom: 10px; }
+.detalhes h3 { font-size: 1rem; margin: 16px 0 6px; }
+.motivo-tecnico b { font-weight: 500; font-size: .9rem; }
 
 /* ---------- Conexão ---------- */
 .selo-conexao {
