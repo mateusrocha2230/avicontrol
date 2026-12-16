@@ -1,5 +1,5 @@
 // Todos os textos da interface. Português do Brasil, termos do TCC.
-// Ponto central do TCC: a cor da lâmpada não muda a temperatura; a temperatura só é vigiada.
+// Lâmpadas halógenas: no frango até a 3ª semana a temperatura também as comanda.
 
 import type { Fase, Fonte, Modo, Saida } from './api/tipos';
 
@@ -61,7 +61,7 @@ export const T = {
   // ---------- Iluminação ----------
   modoOperacao: 'Modo de operação',
   explicacaoModo: {
-    AUTOMATICO: 'Liga e desliga as luzes pelo programa da fase e pela hora do relógio.',
+    AUTOMATICO: 'Liga e desliga as luzes pelo programa da fase. No frango até a 3ª semana, também pela temperatura.',
     MANUAL: 'A saída escolhida abaixo fica acesa. Também muda pelo botão SELEÇÃO.',
     MONITORAMENTO: 'Lâmpadas desligadas. O aparelho só mede, mostra e alerta.',
   } satisfies Record<Modo, string>,
@@ -71,7 +71,10 @@ export const T = {
   luzDas: (inicio: string, fim: string, horas: string) =>
     `Luz das ${inicio} às ${fim} (${horas}). Luz quente nos primeiros e nos últimos 30 min.`,
   legenda: { escuro: 'Apagada', quente: 'Luz quente', fria: 'Luz fria', agora: 'Agora' },
-  notaTemperatura: 'A temperatura não muda as luzes. Ela só gera aviso.',
+  notaTemperatura: 'Nesta fase a temperatura não muda as luzes. Ela só gera aviso.',
+  notaAquecimento:
+    'Até a 3ª semana a temperatura tem prioridade: abaixo do mínimo as duas luzes acendem para aquecer; acima do máximo apagam.',
+  aquecendo: 'Aquecendo os pintinhos',
 
   // ---------- Lote ----------
   fase: 'Fase',

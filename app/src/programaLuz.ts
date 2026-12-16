@@ -4,6 +4,11 @@
 
 import type { Estado } from './api/tipos';
 
+/** Frango até a 3ª semana: a temperatura também comanda as lâmpadas (igual ao firmware). */
+export function porTemperatura(e: { fase: string; semana: number }): boolean {
+  return e.fase === 'FRANGO' && e.semana <= 3;
+}
+
 export type Trecho = 'escuro' | 'quente' | 'fria';
 
 export const minutos = (hhmm: string): number => {

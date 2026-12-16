@@ -5,8 +5,15 @@ programa de luz da fase do lote e pela hora do relógio, mede temperatura e
 umidade e avisa (buzzer, LCD e painel) quando a temperatura sai da faixa de
 conforto da fase.
 
-A cor da lâmpada não aquece nem resfria o galinheiro. O controlador trata a
-luz só pelo horário e pela fase; a temperatura é apenas vigiada e gera aviso.
+As lâmpadas são tratadas como halógenas, que também aquecem. No modo
+Automático:
+
+- **Frango, 1ª a 3ª semana:** abaixo do mínimo da faixa acendem as duas, até a
+  temperatura chegar a 1,5 °C acima do mínimo. Acima do máximo apagam (religam
+  0,5 °C abaixo dele). Entre esses limites, vale o programa de luz. Sem leitura
+  de temperatura, ficam apagadas.
+- **Frango, 4ª a 6ª semana, e poedeiras:** só o horário. A temperatura gera
+  aviso, mas não muda as lâmpadas.
 
 ```
 firmware/galinheiro_tcc/galinheiro_tcc.ino   firmware (IDE Arduino 2)

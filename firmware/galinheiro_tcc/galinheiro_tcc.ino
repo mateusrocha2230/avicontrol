@@ -98,6 +98,7 @@ unsigned long ultimaLeitura = 0;
 uint8_t ciclo = 0;            // alterna a segunda linha do LCD
 char lcdL1[17] = "", lcdL2[17] = "";  // cópia do texto do LCD para o painel
 bool arquivosOk = false;      // LittleFS montado (painel gravado na memória)
+bool aquecendo = false, quenteDemais = false;  // controle por temperatura
 
 // ---------- Programa de luz ----------
 Programa programaAtual() {
@@ -131,6 +132,30 @@ Saida saidaAutomatica(uint16_t m) {
   if (noIntervalo(m, p.inicioLuz, fimAmanhecer) ||
       noIntervalo(m, inicioEntardec, p.fimLuz)) return QUENTE;
   return FRIA;
+}
+
+// ---------- Controle por temperatura (frango, 1ª a 3ª semana) ----------
+// As lâmpadas também aquecem. Abaixo do mínimo acendem as duas, até chegar a
+// 1,5 °C acima dele. Acima do máximo apagam. No resto, vale o programa de luz.
+// Sem leitura de temperatura, ficam apagadas.
+Saida saidaComTemperatura(uint16_t m) {
+  Programa p = programaAtual();
+  if (isnan(temperatura)) { aquecendo = false; return NENHUMA; }
+
+  if (temperatura < p.tempMin) aquecendo = true;
+  else if (temperatura >= p.tempMin + 1.5) aquecendo = false;
+
+  if (temperatura > p.tempMax) quenteDemais = true;
+  else if (temperatura <= p.tempMax - 0.5) quenteDemais = false;
+
+  if (aquecendo) return AMBAS;
+  if (quenteDemais) return NENHUMA;
+  return saidaAutomatica(m);
+}
+
+Saida saidaDoAutomatico(uint16_t m) {
+  if (fase == FRANGO && semanaLote <= 3) return saidaComTemperatura(m);
+  return saidaAutomatica(m);  // 4ª semana em diante e poedeiras: só o horário
 }
 
 void aplicarSaida(Saida s) {
@@ -468,7 +493,7 @@ void loop() {
     uint16_t minutos = minutosDoDia(agora);
 
     lerSensores();
-    if (modo == AUTOMATICO) aplicarSaida(saidaAutomatica(minutos));
+    if (modo == AUTOMATICO) aplicarSaida(saidaDoAutomatico(minutos));
     else if (modo == MANUAL) aplicarSaida(saidaManual);
     else aplicarSaida(NENHUMA);
     verificarAlarme();

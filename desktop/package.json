@@ -1,7 +1,7 @@
 {
   "name": "galinheiro-tcc",
   "productName": "Galinheiro TCC",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Painel do controlador de iluminação e temperatura do galinheiro",
   "author": "Galinheiro TCC",
   "private": true,
@@ -17,10 +17,27 @@
   },
   "build": {
     "appId": "br.tcc.galinheiro",
-    "files": ["main.cjs", "preload.cjs", "tela/**"],
-    "directories": { "output": "instalador" },
-    "win": { "target": ["nsis", "portable"], "icon": "build/icon.png" },
-    "nsis": { "artifactName": "Galinheiro-TCC-Instalar.exe", "shortcutName": "Galinheiro TCC" },
-    "portable": { "artifactName": "Galinheiro-TCC-Portatil.exe" }
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "tela/**"
+    ],
+    "directories": {
+      "output": "instalador"
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "artifactName": "Galinheiro-TCC-Instalar.exe",
+      "shortcutName": "Galinheiro TCC"
+    },
+    "portable": {
+      "artifactName": "Galinheiro-TCC-Portatil.exe"
+    }
   }
 }

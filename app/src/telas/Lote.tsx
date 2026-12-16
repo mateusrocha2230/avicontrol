@@ -106,6 +106,7 @@ export function Lote({ c }: { c: Controlador }) {
             linhas={T.quadro3Linhas}
           />
           <Text color="secondary">{T.definidoNoFirmware}</Text>
+          <Text color="secondary">{T.notaAquecimento}</Text>
         </VStack>
       </Section>
     </VStack>

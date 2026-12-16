@@ -183,6 +183,7 @@ describe('alarme', () => {
 
   it('temperatura baixa e alta', () => {
     const s = novo();
+    s.semanaLote = 4; // sem aquecimento automático
     s.definirCenario('abaixo');
     estabilizar(s);
     expect(s.estado().alarme.tipo).toBe('TEMP_BAIXA');
@@ -278,5 +279,62 @@ describe('estado', () => {
     const s = novo();
     s.acertarHora(6, 5);
     expect(s.estado().hora).toBe('06:05');
+  });
+});
+
+describe('controle por temperatura: frango, 1ª a 3ª semana', () => {
+  const saida = (t: number, hora = '12:00', s = novo()) => {
+    s.temperatura = t;
+    return s.saidaDoAutomatico(m(hora));
+  };
+
+  it('abaixo do mínimo acende as duas, mesmo no período escuro', () => {
+    expect(saida(31)).toBe(AMBAS);
+    expect(saida(31, '00:00')).toBe(AMBAS);
+  });
+
+  it('continua aquecendo até 1,5 °C acima do mínimo', () => {
+    const s = novo();
+    expect(saida(31.9, '12:00', s)).toBe(AMBAS);
+    expect(saida(33.4, '12:00', s)).toBe(AMBAS);
+    expect(saida(33.5, '12:00', s)).toBe(FRIA);
+    expect(saida(32.5, '12:00', s)).toBe(FRIA);
+  });
+
+  it('na faixa segue o programa de luz', () => {
+    expect(saida(33.5, '00:45')).toBe(QUENTE);
+    expect(saida(33.5, '00:00')).toBe(NENHUMA);
+  });
+
+  it('acima do máximo apaga e só religa 0,5 °C abaixo dele', () => {
+    const s = novo();
+    expect(saida(35.1, '12:00', s)).toBe(NENHUMA);
+    expect(saida(34.8, '12:00', s)).toBe(NENHUMA);
+    expect(saida(34.5, '12:00', s)).toBe(FRIA);
+  });
+
+  it('sem leitura de temperatura fica apagado', () => {
+    expect(saida(NaN)).toBe(NENHUMA);
+  });
+
+  it('da 4ª semana em diante e nas poedeiras vale só o horário', () => {
+    const s = novo();
+    s.semanaLote = 4;
+    expect(saida(10, '12:00', s)).toBe(FRIA);
+    s.fase = POSTURA;
+    s.semanaLote = 1;
+    expect(saida(10, '12:00', s)).toBe(FRIA);
+  });
+
+  it('na demonstração, o cenário frio aquece até sair do frio', () => {
+    const s = novo();
+    s.definirCenario('abaixo');
+    let maxima = 0;
+    for (let i = 0; i < 80; i++) {
+      s.loop();
+      maxima = Math.max(maxima, s.temperatura);
+    }
+    expect(maxima).toBeGreaterThanOrEqual(33.5);
+    expect(s.temperatura).toBeGreaterThan(30);
   });
 });
