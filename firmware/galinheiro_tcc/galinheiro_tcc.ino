@@ -1,0 +1,362 @@
+/*
+ * Controlador de iluminação e monitoramento de temperatura para galinheiro
+ * Placa: ESP32 DevKit (ESP-WROOM-32, 30 pinos), programado na IDE Arduino
+ *
+ * Versão da bancada (dezembro de 2026):
+ *   - Display LCD 16x2 com módulo I2C (PCF8574)   -> no lugar do OLED SSD1306
+ *   - Relógio DS1302 (3 fios: CLK, DAT, RST)      -> no lugar do DS3231
+ *   - Sensor DHT11 (módulo KY-015)                -> no lugar do DHT22
+ *   - Relés de 1 canal separados, 5 V
+ *   - Iluminação: 1 LED G4 12 V quente + 1 LED G4 12 V frio
+ *
+ * Bibliotecas (Gerenciador de Bibliotecas da IDE):
+ *   OneWire, DallasTemperature, DHT sensor library (Adafruit),
+ *   LiquidCrystal I2C (Frank de Brabander), Rtc by Makuna
+ */
+
+#include <WiFi.h>
+#include <WebServer.h>
+#include <Preferences.h>
+#include <Wire.h>
+#include <OneWire.h>
+#include <DallasTemperature.h>
+#include <DHT.h>
+#include <LiquidCrystal_I2C.h>
+#include <ThreeWire.h>
+#include <RtcDS1302.h>
+
+// ---------- Pinos ----------
+#define PINO_DS18B20      4    // D4, com resistor de 4,7 kOhm ao 3V3
+#define PINO_DHT          27   // D27, pino S do KY-015
+#define PINO_RELE_QUENTE  26   // D26 -> IN do relé 1 (LED quente)
+#define PINO_RELE_FRIA    25   // D25 -> IN do relé 2 (LED frio)
+#define PINO_RELE_RESERVA 33   // D33 -> IN do relé 3 (reserva, opcional)
+#define PINO_BOTAO_MODO   32   // D32, outro lado do botão no GND
+#define PINO_BOTAO_SEL    14   // D14, outro lado do botão no GND
+#define PINO_BUZZER       13   // D13 -> resistor de 1 kOhm -> base do BC547
+#define PINO_RTC_DAT      19   // D19 -> DAT do DS1302
+#define PINO_RTC_CLK      18   // D18 -> CLK do DS1302
+#define PINO_RTC_RST      23   // D23 -> RST (ou CE) do DS1302
+// LCD: SDA no D21, SCL no D22, VCC no VIN (5 V)
+
+// Endereço do LCD: normalmente 0x27; alguns módulos usam 0x3F.
+#define ENDERECO_LCD 0x27
+
+// Relés com jumper em L acionam em nível baixo.
+// Se o seu relé ligar quando deveria desligar, troque LOW e HIGH aqui.
+#define RELE_LIGA    LOW
+#define RELE_DESLIGA HIGH
+
+const char* WIFI_NOME  = "Galinheiro-TCC";
+const char* WIFI_SENHA = "ifrn2026";
+
+enum Modo  { AUTOMATICO, MANUAL, MONITORAMENTO };
+enum Saida { NENHUMA, QUENTE, FRIA, AMBAS };
+enum Fase  { FRANGO, POSTURA };
+
+struct Programa {
+  uint16_t inicioLuz;   // minutos contados a partir de 00:00
+  uint16_t fimLuz;
+  uint16_t transicao;   // minutos de luz quente no começo e no fim do período
+  float tempMin, tempMax;
+};
+
+// Faixa de conforto para frangos por semana de vida (ABREU, 2019).
+// Na 6a semana a tabela indica 20 °C; foi usada tolerância de 1 °C.
+const float faixaFrango[6][2] = {
+  {32, 35}, {29, 32}, {26, 29}, {23, 26}, {20, 23}, {19, 21}
+};
+
+const char* NOME_MODO[]  = {"AUTOMATICO", "MANUAL", "MONITORAMENTO"};
+const char* NOME_SAIDA[] = {"DESLIGADA", "QUENTE", "FRIA", "QUENTE+FRIA"};
+// Versões curtas para caber nas 16 colunas do LCD
+const char* MODO_LCD[]   = {"AUTO", "MAN ", "MON "};
+const char* SAIDA_LCD[]  = {"DESL", "QUENTE", "FRIA", "AMBAS"};
+
+// ---------- Objetos ----------
+OneWire barramento(PINO_DS18B20);
+DallasTemperature ds18b20(&barramento);
+DHT dht(PINO_DHT, DHT11);
+LiquidCrystal_I2C lcd(ENDERECO_LCD, 16, 2);
+ThreeWire fioRtc(PINO_RTC_DAT, PINO_RTC_CLK, PINO_RTC_RST);  // DAT, CLK, RST
+RtcDS1302<ThreeWire> relogio(fioRtc);
+WebServer servidor(80);
+Preferences memoria;
+
+// ---------- Estado ----------
+Modo  modo = AUTOMATICO;
+Saida saidaManual = NENHUMA;
+Saida saidaAtual = NENHUMA;
+Fase  fase = FRANGO;
+uint8_t semanaLote = 1;       // 1 a 6, usado na fase FRANGO
+float tempPostMin = 20.0;     // ponto de partida para testes; ajustar
+float tempPostMax = 28.0;     // com orientação técnica e manual da linhagem
+float temperatura = NAN, umidade = NAN;
+bool sensorDsOk = false, alarme = false, silenciado = false;
+unsigned long ultimaLeitura = 0;
+uint8_t ciclo = 0;            // alterna a segunda linha do LCD
+
+// ---------- Programa de luz ----------
+Programa programaAtual() {
+  Programa p;
+  if (fase == FRANGO) {
+    if (semanaLote <= 1) { p.inicioLuz = 30; p.fimLuz = 23 * 60 + 30; }  // 23 h de luz
+    else { p.inicioLuz = 4 * 60; p.fimLuz = 22 * 60; }                   // 18 h de luz
+    uint8_t i = constrain(semanaLote, 1, 6) - 1;
+    p.tempMin = faixaFrango[i][0];
+    p.tempMax = faixaFrango[i][1];
+  } else {
+    p.inicioLuz = 4 * 60; p.fimLuz = 20 * 60;                           // 16 h de luz
+    p.tempMin = tempPostMin;
+    p.tempMax = tempPostMax;
+  }
+  p.transicao = 30;
+  return p;
+}
+
+bool noIntervalo(uint16_t m, uint16_t a, uint16_t b) {
+  if (a <= b) return m >= a && m < b;
+  return m >= a || m < b;  // intervalo que passa da meia-noite
+}
+
+// LED quente nos primeiros e últimos 30 min do período de luz, LED frio no meio
+Saida saidaAutomatica(uint16_t m) {
+  Programa p = programaAtual();
+  if (!noIntervalo(m, p.inicioLuz, p.fimLuz)) return NENHUMA;
+  uint16_t fimAmanhecer  = (p.inicioLuz + p.transicao) % 1440;
+  uint16_t inicioEntardec = (p.fimLuz + 1440 - p.transicao) % 1440;
+  if (noIntervalo(m, p.inicioLuz, fimAmanhecer) ||
+      noIntervalo(m, inicioEntardec, p.fimLuz)) return QUENTE;
+  return FRIA;
+}
+
+void aplicarSaida(Saida s) {
+  digitalWrite(PINO_RELE_QUENTE, (s == QUENTE || s == AMBAS) ? RELE_LIGA : RELE_DESLIGA);
+  digitalWrite(PINO_RELE_FRIA,   (s == FRIA   || s == AMBAS) ? RELE_LIGA : RELE_DESLIGA);
+  saidaAtual = s;
+}
+
+// ---------- Sensores ----------
+void lerSensores() {
+  ds18b20.requestTemperatures();
+  float tDs = ds18b20.getTempCByIndex(0);
+  sensorDsOk = (tDs != DEVICE_DISCONNECTED_C);
+
+  float h  = dht.readHumidity();
+  float tD = dht.readTemperature();
+  umidade = isnan(h) ? NAN : h;
+
+  if (sensorDsOk) temperatura = tDs;          // sensor principal
+  else if (!isnan(tD)) temperatura = tD;      // reserva (DHT11, ±2 °C)
+  else temperatura = NAN;
+}
+
+void verificarAlarme() {
+  Programa p = programaAtual();
+  bool fora = isnan(temperatura) || temperatura < p.tempMin || temperatura > p.tempMax;
+  if (!fora) silenciado = false;  // voltou ao normal: rearma o aviso
+  alarme = fora;
+}
+
+void tocarBuzzer() {
+  bool apito = alarme && !silenciado && (millis() % 2000 < 200);
+  digitalWrite(PINO_BUZZER, apito ? HIGH : LOW);
+}
+
+// ---------- Relógio DS1302 ----------
+uint16_t minutosDoDia(const RtcDateTime &t) {
+  return t.Hour() * 60 + t.Minute();
+}
+
+void iniciarRelogio() {
+  relogio.Begin();
+  RtcDateTime compilado(__DATE__, __TIME__);
+  if (relogio.GetIsWriteProtected()) relogio.SetIsWriteProtected(false);
+  if (!relogio.GetIsRunning()) relogio.SetIsRunning(true);
+  // Se a bateria acabou ou é a primeira vez, usa a hora em que o código foi compilado
+  if (!relogio.IsDateTimeValid() || relogio.GetDateTime() < compilado) {
+    Serial.println("RTC sem hora valida: ajustando para a hora da compilacao");
+    relogio.SetDateTime(compilado);
+  }
+}
+
+// ---------- Botões (com filtro de repique) ----------
+bool apertou(uint8_t pino, bool &anterior, unsigned long &tempo) {
+  bool atual = digitalRead(pino) == LOW;
+  bool evento = false;
+  if (atual != anterior && millis() - tempo > 50) {
+    tempo = millis();
+    if (atual) evento = true;
+    anterior = atual;
+  }
+  return evento;
+}
+
+void tratarBotoes() {
+  static bool antModo = false, antSel = false;
+  static unsigned long tModo = 0, tSel = 0;
+  if (apertou(PINO_BOTAO_MODO, antModo, tModo)) {
+    modo = (Modo)((modo + 1) % 3);
+    memoria.putUChar("modo", modo);
+  }
+  if (apertou(PINO_BOTAO_SEL, antSel, tSel)) {
+    if (alarme && !silenciado) silenciado = true;  // primeiro silencia o alarme
+    else if (modo == MANUAL) {
+      saidaManual = (Saida)((saidaManual + 1) % 4);
+      memoria.putUChar("saida", saidaManual);
+    }
+  }
+}
+
+// ---------- Display LCD 16x2 ----------
+// Escreve a linha inteira com espaços no fim, sem lcd.clear(), para não piscar
+void escreverLinha(uint8_t linha, const char* texto) {
+  char buf[17];
+  snprintf(buf, sizeof(buf), "%-16s", texto);
+  lcd.setCursor(0, linha);
+  lcd.print(buf);
+}
+
+void atualizarTela(const RtcDateTime &agora) {
+  char l1[17], l2[17], temp[7];
+
+  if (isnan(temperatura)) snprintf(temp, sizeof(temp), "--.-C");
+  else snprintf(temp, sizeof(temp), "%4.1fC", temperatura);
+  // Linha 1: "14:32 AUTO 27.3C"
+  snprintf(l1, sizeof(l1), "%02u:%02u %s %s", agora.Hour(), agora.Minute(),
+           MODO_LCD[modo], temp);
+
+  // Linha 2: com alarme, alterna entre o aviso e o estado normal a cada 2 s
+  ciclo++;
+  if (alarme && (ciclo % 2 == 0)) {
+    snprintf(l2, sizeof(l2), "%s", isnan(temperatura) ? "ALERTA: SENSOR"
+                                   : (silenciado ? "ALERTA (MUDO)" : "ALERTA: TEMP"));
+  } else if (isnan(umidade)) {
+    snprintf(l2, sizeof(l2), "UR --%% %s", SAIDA_LCD[saidaAtual]);
+  } else {
+    snprintf(l2, sizeof(l2), "UR %2.0f%% %s", umidade, SAIDA_LCD[saidaAtual]);
+  }
+
+  escreverLinha(0, l1);
+  escreverLinha(1, l2);
+}
+
+// ---------- Painel web ----------
+void paginaInicial() {
+  Programa p = programaAtual();
+  RtcDateTime agora = relogio.GetDateTime();
+  char hora[6];
+  snprintf(hora, sizeof(hora), "%02u:%02u", agora.Hour(), agora.Minute());
+
+  String h = F("<!DOCTYPE html><html><head><meta charset='utf-8'>"
+               "<meta name='viewport' content='width=device-width'>"
+               "<meta http-equiv='refresh' content='5'><title>Galinheiro</title></head>"
+               "<body style='font-family:sans-serif;max-width:420px;margin:auto'>");
+  h += "<h2>Galinheiro</h2>";
+  h += "<p>Hora: " + String(hora) + "</p>";
+  h += "<p>Temperatura: " + (isnan(temperatura) ? String("--") : String(temperatura, 1)) + " &deg;C";
+  h += sensorDsOk ? " (DS18B20)" : (isnan(temperatura) ? "" : " (DHT11, reserva)");
+  h += "</p>";
+  h += "<p>Umidade: " + (isnan(umidade) ? String("--") : String(umidade, 0)) + " %</p>";
+  h += "<p>Faixa da fase: " + String(p.tempMin, 0) + " a " + String(p.tempMax, 0) + " &deg;C</p>";
+  h += "<p>Modo: <b>" + String(NOME_MODO[modo]) + "</b> | Luz: <b>" + String(NOME_SAIDA[saidaAtual]) + "</b></p>";
+  if (alarme) h += isnan(temperatura) ? "<p style='color:red'><b>Falha nos sensores</b></p>"
+                                      : "<p style='color:red'><b>Temperatura fora da faixa</b></p>";
+  h += "<p>Modo: <a href='/modo?m=0'>Auto</a> | <a href='/modo?m=1'>Manual</a> | <a href='/modo?m=2'>Monitor</a></p>";
+  h += "<p>Saida manual: <a href='/saida?s=0'>Desl.</a> | <a href='/saida?s=1'>Quente</a> | "
+       "<a href='/saida?s=2'>Fria</a> | <a href='/saida?s=3'>Ambas</a></p>";
+  h += "<p>Fase: <a href='/fase?f=1'>Postura</a> | Frango semana ";
+  for (int s = 1; s <= 6; s++) h += "<a href='/fase?f=0&sem=" + String(s) + "'>" + String(s) + "</a> ";
+  h += "</p>";
+  h += "<form action='/hora'>Acertar hora: <input name='h' size='2' inputmode='numeric'>:"
+       "<input name='min' size='2' inputmode='numeric'> <button>OK</button></form>";
+  h += "</body></html>";
+  servidor.send(200, "text/html", h);
+}
+
+void voltar() { servidor.sendHeader("Location", "/"); servidor.send(303); }
+
+void configurarServidor() {
+  servidor.on("/", paginaInicial);
+  servidor.on("/modo", [] {
+    modo = (Modo)constrain(servidor.arg("m").toInt(), 0, 2);
+    memoria.putUChar("modo", modo); voltar();
+  });
+  servidor.on("/saida", [] {
+    saidaManual = (Saida)constrain(servidor.arg("s").toInt(), 0, 3);
+    memoria.putUChar("saida", saidaManual); voltar();
+  });
+  servidor.on("/fase", [] {
+    fase = (Fase)constrain(servidor.arg("f").toInt(), 0, 1);
+    if (servidor.hasArg("sem")) semanaLote = constrain(servidor.arg("sem").toInt(), 1, 6);
+    memoria.putUChar("fase", fase); memoria.putUChar("semana", semanaLote);
+    voltar();
+  });
+  servidor.on("/hora", [] {  // exemplo: /hora?h=14&min=30
+    RtcDateTime a = relogio.GetDateTime();
+    uint8_t hh = constrain(servidor.arg("h").toInt(), 0, 23);
+    uint8_t mm = constrain(servidor.arg("min").toInt(), 0, 59);
+    relogio.SetDateTime(RtcDateTime(a.Year(), a.Month(), a.Day(), hh, mm, 0));
+    voltar();
+  });
+  servidor.begin();
+}
+
+// ---------- Programa principal ----------
+void setup() {
+  // Garante relés desligados antes de configurar os pinos como saída
+  digitalWrite(PINO_RELE_QUENTE, RELE_DESLIGA);
+  digitalWrite(PINO_RELE_FRIA, RELE_DESLIGA);
+  digitalWrite(PINO_RELE_RESERVA, RELE_DESLIGA);
+  pinMode(PINO_RELE_QUENTE, OUTPUT);
+  pinMode(PINO_RELE_FRIA, OUTPUT);
+  pinMode(PINO_RELE_RESERVA, OUTPUT);
+  pinMode(PINO_BUZZER, OUTPUT);
+  digitalWrite(PINO_BUZZER, LOW);
+  pinMode(PINO_BOTAO_MODO, INPUT_PULLUP);
+  pinMode(PINO_BOTAO_SEL, INPUT_PULLUP);
+
+  Serial.begin(115200);
+  Wire.begin(21, 22);
+
+  lcd.init();
+  lcd.backlight();
+  escreverLinha(0, "Galinheiro TCC");
+  escreverLinha(1, "Iniciando...");
+
+  ds18b20.begin();
+  dht.begin();
+  iniciarRelogio();
+
+  memoria.begin("galinheiro", false);
+  modo        = (Modo)memoria.getUChar("modo", AUTOMATICO);
+  saidaManual = (Saida)memoria.getUChar("saida", NENHUMA);
+  fase        = (Fase)memoria.getUChar("fase", FRANGO);
+  semanaLote  = memoria.getUChar("semana", 1);
+
+  WiFi.softAP(WIFI_NOME, WIFI_SENHA);  // painel em http://192.168.4.1
+  configurarServidor();
+  Serial.println("hora;temperatura;umidade;modo;saida");
+}
+
+void loop() {
+  servidor.handleClient();
+  tratarBotoes();
+  tocarBuzzer();
+
+  if (millis() - ultimaLeitura >= 2000) {
+    ultimaLeitura = millis();
+    RtcDateTime agora = relogio.GetDateTime();
+    uint16_t minutos = minutosDoDia(agora);
+
+    lerSensores();
+    if (modo == AUTOMATICO) aplicarSaida(saidaAutomatica(minutos));
+    else if (modo == MANUAL) aplicarSaida(saidaManual);
+    else aplicarSaida(NENHUMA);
+    verificarAlarme();
+    atualizarTela(agora);
+
+    Serial.printf("%02u:%02u;%.2f;%.0f;%s;%s\n", agora.Hour(), agora.Minute(),
+                  temperatura, umidade, NOME_MODO[modo], NOME_SAIDA[saidaAtual]);
+  }
+}
