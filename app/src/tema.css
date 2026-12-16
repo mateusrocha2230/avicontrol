@@ -1,0 +1,305 @@
+/*
+ * CSS próprio do painel. Só para os componentes que o Astryx não tem
+ * (régua da faixa, linha do tempo, LCD, barra inferior). As cores, fontes,
+ * raios e espaços vêm dos tokens do tema (src/themes/avicontrol).
+ * Fica na camada "app", declarada depois das camadas do Astryx.
+ */
+@layer reset, astryx-base, astryx-theme, app;
+
+@layer app {
+  :root {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------- Leitura principal ---------- */
+  .av-leitura {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-1);
+  }
+
+  .av-posicao[data-posicao='abaixo'],
+  .av-posicao[data-posicao='acima'] {
+    color: var(--color-text-error);
+  }
+
+  /* ---------- Régua da faixa de conforto ---------- */
+  .av-faixa {
+    padding-block: var(--spacing-1);
+  }
+
+  .av-faixa-trilho {
+    position: relative;
+    height: 10px;
+    border-radius: var(--radius-inner);
+    background: var(--color-background-muted);
+    border: var(--border-width, 1px) solid var(--color-border);
+  }
+
+  .av-faixa-conforto {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    background: var(--color-border-emphasized);
+  }
+
+  .av-faixa-marcador {
+    position: absolute;
+    top: -5px;
+    width: 3px;
+    height: 18px;
+    margin-left: -1.5px;
+    border-radius: 1px;
+    background: var(--color-text-primary);
+    transition: left var(--duration-fast, 100ms) ease-out;
+  }
+
+  .av-faixa-marcador[data-posicao='abaixo'],
+  .av-faixa-marcador[data-posicao='acima'] {
+    background: var(--color-error);
+  }
+
+  .av-faixa-limites {
+    position: relative;
+    height: 1.4em;
+    margin-top: var(--spacing-1);
+    font-size: var(--text-supporting-size, 0.8125rem);
+    color: var(--color-text-secondary);
+  }
+
+  .av-faixa-limites span {
+    position: absolute;
+    transform: translateX(-50%);
+  }
+
+  /* ---------- Luz acesa (texto com marca da cor da lâmpada) ---------- */
+  .av-luz::before {
+    content: '';
+    display: inline-block;
+    width: 0.7em;
+    height: 0.7em;
+    margin-right: 0.45em;
+    border-radius: 1px;
+    vertical-align: -0.02em;
+    background: var(--av-escuro);
+    border: 1px solid var(--color-border-emphasized);
+  }
+
+  .av-luz[data-saida='QUENTE']::before {
+    background: var(--av-luz-quente);
+    border-color: transparent;
+  }
+
+  .av-luz[data-saida='FRIA']::before {
+    background: var(--av-luz-fria);
+    border-color: transparent;
+  }
+
+  /* As duas: metade de cada cor, lado a lado */
+  .av-luz[data-saida='QUENTE+FRIA']::before {
+    width: 0.35em;
+    background: var(--av-luz-fria);
+    border: 0;
+    border-left: 0.35em solid var(--av-luz-quente);
+  }
+
+  /* ---------- Linha do tempo de 24 h ---------- */
+  .av-linha {
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-1);
+  }
+
+  .av-linha-barra {
+    position: relative;
+    height: 28px;
+    border-radius: var(--radius-inner);
+    overflow: hidden;
+    border: var(--border-width, 1px) solid var(--color-border);
+  }
+
+  .av-linha-trecho {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+  }
+
+  .av-linha-trecho[data-tipo='escuro'] { background: var(--av-escuro); }
+  .av-linha-trecho[data-tipo='quente'] { background: var(--av-luz-quente); }
+  .av-linha-trecho[data-tipo='fria'] { background: var(--av-luz-fria); }
+
+  .av-linha-agora {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 3px;
+    margin-left: -1.5px;
+    background: var(--color-text-primary);
+    box-shadow: 0 0 0 1px var(--color-background-surface);
+  }
+
+  .av-linha-escala {
+    position: relative;
+    height: 1.4em;
+    font-size: var(--text-supporting-size, 0.8125rem);
+    color: var(--color-text-secondary);
+  }
+
+  .av-linha-escala span {
+    position: absolute;
+    transform: translateX(-50%);
+  }
+
+  .av-linha-escala span:first-child { transform: none; }
+  .av-linha-escala span:last-child { transform: translateX(-100%); }
+
+  .av-legenda {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--spacing-1) var(--spacing-4);
+    margin: var(--spacing-1) 0 0;
+    padding: 0;
+    list-style: none;
+    color: var(--color-text-secondary);
+  }
+
+  .av-legenda li {
+    display: flex;
+    align-items: center;
+    gap: var(--spacing-1-5);
+  }
+
+  .av-amostra {
+    display: inline-block;
+    width: 14px;
+    height: 10px;
+    border-radius: 1px;
+    border: 1px solid var(--color-border);
+  }
+
+  .av-amostra[data-tipo='escuro'] { background: var(--av-escuro); }
+  .av-amostra[data-tipo='quente'] { background: var(--av-luz-quente); }
+  .av-amostra[data-tipo='fria'] { background: var(--av-luz-fria); }
+  .av-amostra[data-tipo='agora'] {
+    width: 3px;
+    background: var(--color-text-primary);
+  }
+
+  /* ---------- LCD 16x2 ---------- */
+  .av-lcd {
+    display: inline-flex;
+    flex-direction: column;
+    align-self: start;
+    margin: 0;
+    padding: var(--spacing-3) var(--spacing-4);
+    border-radius: var(--radius-element);
+    border: var(--border-width, 1px) solid var(--color-border-emphasized);
+    background: var(--color-background-muted);
+    color: var(--color-text-primary);
+    font-family: var(--font-family-code);
+    font-size: 1.125rem;
+    line-height: 1.5;
+    letter-spacing: 0.06em;
+    white-space: pre;
+  }
+
+  /* ---------- Tabela simples ---------- */
+  .av-tabela-rolagem {
+    overflow-x: auto;
+  }
+
+  .av-tabela {
+    width: 100%;
+    border-collapse: collapse;
+    color: var(--color-text-primary);
+  }
+
+  .av-tabela th,
+  .av-tabela td {
+    padding: var(--spacing-2) var(--spacing-3);
+    text-align: left;
+    vertical-align: top;
+    border-bottom: var(--border-width, 1px) solid var(--color-border);
+  }
+
+  .av-tabela th[scope='col'] {
+    color: var(--color-text-secondary);
+    font-weight: var(--font-weight-semibold, 600);
+    border-bottom-color: var(--color-border-emphasized);
+  }
+
+  .av-tabela th[scope='row'] {
+    font-weight: var(--font-weight-normal, 400);
+  }
+
+  .av-tabela tr[data-destaque] > * {
+    font-weight: var(--font-weight-bold, 700);
+    background: var(--color-accent-muted);
+  }
+
+  .av-oculto {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  /* ---------- Campo de hora nativo ---------- */
+  .av-campo-hora {
+    box-sizing: border-box;
+    min-width: 8rem;
+    height: var(--size-element-lg); /* 48 px no toque, pela adaptação do tema */
+    padding: 0 var(--spacing-3);
+    border: var(--border-width, 1px) solid var(--color-border-control);
+    border-radius: var(--radius-element);
+    background: var(--color-background-surface);
+    color: var(--color-text-primary);
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .av-campo-hora:focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 1px;
+  }
+
+  .av-campo-hora:disabled {
+    color: var(--color-text-disabled);
+  }
+
+  /* ---------- Avisos ---------- */
+  .av-regiao-aviso:empty {
+    display: none;
+  }
+
+  .av-erro {
+    color: var(--color-text-error);
+  }
+
+  /* ---------- Barra inferior (telas estreitas) ---------- */
+  .av-barra-inferior {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: 10;
+    padding-bottom: env(safe-area-inset-bottom);
+    background: var(--color-background-surface);
+    border-top: var(--border-width, 1px) solid var(--color-border-emphasized);
+  }
+
+  .av-barra-inferior [role='tab'],
+  .av-barra-inferior a {
+    min-height: 48px;
+  }
+
+  .av-espaco-barra {
+    height: 64px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .av-faixa-marcador {
+      transition: none;
+    }
+  }
+}
