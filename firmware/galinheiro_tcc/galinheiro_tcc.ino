@@ -16,6 +16,7 @@
 
 #include <WiFi.h>
 #include <WebServer.h>
+#include <LittleFS.h>      // vem com o núcleo ESP32: guarda os arquivos do painel
 #include <Preferences.h>
 #include <Wire.h>
 #include <OneWire.h>
@@ -95,6 +96,8 @@ float temperatura = NAN, umidade = NAN;
 bool sensorDsOk = false, alarme = false, silenciado = false;
 unsigned long ultimaLeitura = 0;
 uint8_t ciclo = 0;            // alterna a segunda linha do LCD
+char lcdL1[17] = "", lcdL2[17] = "";  // cópia do texto do LCD para o painel
+bool arquivosOk = false;      // LittleFS montado (painel gravado na memória)
 
 // ---------- Programa de luz ----------
 Programa programaAtual() {
@@ -237,6 +240,8 @@ void atualizarTela(const RtcDateTime &agora) {
     snprintf(l2, sizeof(l2), "UR %2.0f%% %s", umidade, SAIDA_LCD[saidaAtual]);
   }
 
+  memcpy(lcdL1, l1, sizeof(lcdL1));
+  memcpy(lcdL2, l2, sizeof(lcdL2));
   escreverLinha(0, l1);
   escreverLinha(1, l2);
 }
@@ -276,28 +281,136 @@ void paginaInicial() {
 
 void voltar() { servidor.sendHeader("Location", "/"); servidor.send(303); }
 
+// Com ?json=1 (painel novo) responde em JSON; sem ele, volta para a página
+void responder() {
+  if (servidor.arg("json") == "1") servidor.send(200, "application/json", "{\"ok\":true}");
+  else voltar();
+}
+
+void responderErro(const char* erro) {
+  char buf[96];
+  snprintf(buf, sizeof(buf), "{\"ok\":false,\"erro\":\"%s\"}", erro);
+  servidor.send(400, "application/json", buf);
+}
+
+// Lê um parâmetro de 1 ou 2 dígitos. Devolve false se faltar ou não for número.
+bool lerNumero(const char* nome, int &valor) {
+  if (!servidor.hasArg(nome)) return false;
+  String s = servidor.arg(nome);
+  if (s.length() == 0 || s.length() > 2) return false;
+  for (unsigned int i = 0; i < s.length(); i++) if (!isDigit(s[i])) return false;
+  valor = s.toInt();
+  return true;
+}
+
+// ---------- API para o painel: GET /api/estado ----------
+void enviarEstado() {
+  Programa p = programaAtual();
+  RtcDateTime agora = relogio.GetDateTime();
+
+  char temp[12], umid[8];
+  if (isnan(temperatura)) strcpy(temp, "null");
+  else snprintf(temp, sizeof(temp), "%.2f", temperatura);
+  if (isnan(umidade)) strcpy(umid, "null");
+  else snprintf(umid, sizeof(umid), "%.0f", umidade);
+
+  const char* fonte = sensorDsOk ? "DS18B20" : (isnan(temperatura) ? "NENHUMA" : "DHT11");
+  const char* tipo = "NENHUM";
+  if (alarme) {
+    if (isnan(temperatura)) tipo = "SENSOR";
+    else if (temperatura < p.tempMin) tipo = "TEMP_BAIXA";
+    else tipo = "TEMP_ALTA";
+  }
+
+  char json[700];
+  snprintf(json, sizeof(json),
+    "{\"versao\":\"2.0\","
+    "\"hora\":\"%02u:%02u\",\"data\":\"%02u/%02u/%04u\",\"horaValida\":%s,"
+    "\"modo\":\"%s\",\"saidaAtual\":\"%s\",\"saidaManual\":\"%s\","
+    "\"fase\":\"%s\",\"semana\":%u,"
+    "\"temperatura\":%s,\"umidade\":%s,\"fonte\":\"%s\","
+    "\"faixa\":{\"min\":%g,\"max\":%g},"
+    "\"programa\":{\"inicio\":\"%02u:%02u\",\"fim\":\"%02u:%02u\",\"transicao\":%u},"
+    "\"alarme\":{\"ativo\":%s,\"tipo\":\"%s\",\"silenciado\":%s},"
+    "\"lcd\":[\"%s\",\"%s\"]}",
+    agora.Hour(), agora.Minute(), agora.Day(), agora.Month(), agora.Year(),
+    relogio.IsDateTimeValid() ? "true" : "false",
+    NOME_MODO[modo], NOME_SAIDA[saidaAtual], NOME_SAIDA[saidaManual],
+    fase == FRANGO ? "FRANGO" : "POSTURA", semanaLote,
+    temp, umid, fonte,
+    p.tempMin, p.tempMax,
+    p.inicioLuz / 60, p.inicioLuz % 60, p.fimLuz / 60, p.fimLuz % 60, p.transicao,
+    alarme ? "true" : "false", tipo, silenciado ? "true" : "false",
+    lcdL1, lcdL2);
+
+  servidor.sendHeader("Cache-Control", "no-store");
+  servidor.send(200, "application/json", json);
+}
+
+// ---------- Arquivos do painel (LittleFS, gravados em .gz) ----------
+const char* tipoArquivo(const String &caminho) {
+  if (caminho.endsWith(".html")) return "text/html";
+  if (caminho.endsWith(".js"))   return "application/javascript";
+  if (caminho.endsWith(".css"))  return "text/css";
+  if (caminho.endsWith(".svg"))  return "image/svg+xml";
+  if (caminho.endsWith(".png"))  return "image/png";
+  if (caminho.endsWith(".ico"))  return "image/x-icon";
+  return "application/octet-stream";
+}
+
+// Envia caminho + ".gz" (o streamFile acrescenta Content-Encoding: gzip).
+// Devolve false se o arquivo não estiver gravado.
+bool enviarArquivo(const String &caminho, const char* cache) {
+  String gz = caminho + ".gz";
+  if (!arquivosOk || gz.length() > 31 || !LittleFS.exists(gz)) return false;
+  File f = LittleFS.open(gz, "r");
+  if (!f) return false;
+  servidor.sendHeader("Cache-Control", cache);
+  servidor.streamFile(f, tipoArquivo(caminho));
+  f.close();
+  return true;
+}
+
 void configurarServidor() {
-  servidor.on("/", paginaInicial);
+  // Painel novo, se estiver gravado no LittleFS; senão, a página simples
+  servidor.on("/", [] {
+    if (!enviarArquivo("/index.html", "no-cache")) paginaInicial();
+  });
+  servidor.on("/simples", paginaInicial);  // página simples, sempre disponível
+  servidor.on("/api/estado", HTTP_GET, enviarEstado);
   servidor.on("/modo", [] {
     modo = (Modo)constrain(servidor.arg("m").toInt(), 0, 2);
-    memoria.putUChar("modo", modo); voltar();
+    memoria.putUChar("modo", modo); responder();
   });
   servidor.on("/saida", [] {
     saidaManual = (Saida)constrain(servidor.arg("s").toInt(), 0, 3);
-    memoria.putUChar("saida", saidaManual); voltar();
+    memoria.putUChar("saida", saidaManual); responder();
   });
   servidor.on("/fase", [] {
     fase = (Fase)constrain(servidor.arg("f").toInt(), 0, 1);
     if (servidor.hasArg("sem")) semanaLote = constrain(servidor.arg("sem").toInt(), 1, 6);
     memoria.putUChar("fase", fase); memoria.putUChar("semana", semanaLote);
-    voltar();
+    responder();
   });
   servidor.on("/hora", [] {  // exemplo: /hora?h=14&min=30
+    int hh, mm;
+    if (!lerNumero("h", hh) || !lerNumero("min", mm)) {
+      responderErro("informe h e min com numeros");
+      return;
+    }
+    if (hh > 23 || mm > 59) {
+      responderErro("hora fora do intervalo 00:00 a 23:59");
+      return;
+    }
     RtcDateTime a = relogio.GetDateTime();
-    uint8_t hh = constrain(servidor.arg("h").toInt(), 0, 23);
-    uint8_t mm = constrain(servidor.arg("min").toInt(), 0, 59);
     relogio.SetDateTime(RtcDateTime(a.Year(), a.Month(), a.Day(), hh, mm, 0));
-    voltar();
+    responder();
+  });
+  servidor.onNotFound([] {
+    String uri = servidor.uri();
+    // Os nomes em /assets/ levam o hash do conteúdo: podem ficar em cache
+    const char* cache = uri.startsWith("/assets/") ? "max-age=31536000, immutable" : "no-cache";
+    if (!enviarArquivo(uri, cache)) servidor.send(404, "text/plain", "Nao encontrado");
   });
   servidor.begin();
 }
@@ -333,6 +446,11 @@ void setup() {
   saidaManual = (Saida)memoria.getUChar("saida", NENHUMA);
   fase        = (Fase)memoria.getUChar("fase", FRANGO);
   semanaLote  = memoria.getUChar("semana", 1);
+
+  // Arquivos do painel. Se o LittleFS não estiver gravado, segue sem ele
+  // e o endereço "/" mostra a página simples.
+  arquivosOk = LittleFS.begin(false);
+  if (!arquivosOk) Serial.println("LittleFS ausente: usando a pagina simples");
 
   WiFi.softAP(WIFI_NOME, WIFI_SENHA);  // painel em http://192.168.4.1
   configurarServidor();
