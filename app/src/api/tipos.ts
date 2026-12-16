@@ -34,6 +34,8 @@ export const FASES: Fase[] = ['FRANGO', 'POSTURA'];
 /** O que o painel precisa de quem fornece os dados (aparelho ou demonstração). */
 export interface Conexao {
   tipo: 'aparelho' | 'demonstracao';
+  /** Endereço do aparelho quando o painel não é servido por ele (app Windows). */
+  endereco?: string;
   lerEstado(): Promise<Estado>;
   definirModo(m: Modo): Promise<void>;
   definirSaida(s: Saida): Promise<void>;

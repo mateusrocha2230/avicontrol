@@ -87,6 +87,38 @@ outro. Depois de mudar só o painel, basta repetir os passos 2 e 4.
 2. Abra **http://192.168.4.1** no navegador (com `http`, não `https`).
 3. Para a página simples, abra **http://192.168.4.1/simples**.
 
+## App para Windows (funciona sem internet)
+
+Pasta `desktop/`. É um programa do Windows (Electron) com o mesmo painel em
+formato de janela: medidor de temperatura, lâmpadas acesas, modo e saída manual,
+display do controlador, programa de luz do dia, lote e relógio. Ele fala com o
+ESP32 pela rede **Galinheiro-TCC**, pelas mesmas rotas do firmware, sem precisar
+de internet e sem mudar nada no firmware.
+
+Usar:
+
+1. Instale com `Galinheiro-TCC-Instalar.exe` ou rode direto o
+   `Galinheiro-TCC-Portatil.exe` (não instala nada).
+2. Ligue o controlador. No app, clique em **Conectar à rede Galinheiro-TCC**
+   (ou conecte pelo Wi-Fi do Windows, senha `ifrn2026`).
+3. O painel aparece sozinho e se atualiza a cada 2 s. Se o controlador não
+   estiver por perto, **Ver demonstração** mostra dados simulados.
+
+Gerar os executáveis (precisa de internet só nesta etapa):
+
+```
+cd desktop
+npm install
+npm run dist
+```
+
+Os arquivos saem em `desktop/instalador/`. O Windows pode mostrar o aviso do
+SmartScreen porque o programa não tem assinatura digital: clique em
+**Mais informações** e depois em **Executar assim mesmo**.
+
+Para testar sem o ESP32, aponte o app para outro endereço:
+`set GALINHEIRO_URL=http://localhost:8099` antes de `npm start`.
+
 ## Publicar a demonstração no GitHub Pages
 
 Uma vez: no GitHub, **Settings > Pages > Source: GitHub Actions**. Depois,

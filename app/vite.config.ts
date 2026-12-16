@@ -10,14 +10,15 @@ const curto = (nome: string) =>
 
 export default defineConfig(({ mode }) => {
   const pages = mode === 'pages';
+  const desktop = mode === 'desktop';
   const esp = process.env.ESP;
 
   return {
     plugins: [react()],
-    base: pages ? `/${process.env.REPO ?? 'avicontrol'}/` : '/',
+    base: pages ? `/${process.env.REPO ?? 'avicontrol'}/` : desktop ? './' : '/',
     define: pages ? { 'import.meta.env.VITE_DEMO': JSON.stringify('1') } : undefined,
     build: {
-      outDir: pages ? 'dist-pages' : 'dist',
+      outDir: pages ? 'dist-pages' : desktop ? '../desktop/tela' : 'dist',
       emptyOutDir: true,
       modulePreload: { polyfill: false },
       reportCompressedSize: false,
@@ -25,6 +26,7 @@ export default defineConfig(({ mode }) => {
       // por scripts/empacotar-esp.mjs
       chunkSizeWarningLimit: 1200,
       rollupOptions: {
+        ...(desktop ? { input: 'desktop.html' } : {}),
         output: {
           // LittleFS limita o caminho a 31 caracteres. Nome cortado em 7 letras:
           // "/assets/" (8) + 7 + "-" + hash (8) + ".css.gz" (7) = 31

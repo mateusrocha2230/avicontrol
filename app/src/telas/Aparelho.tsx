@@ -120,11 +120,11 @@ export function Aparelho({ c }: { c: Controlador }) {
             <MetadataListItem label={T.origemDados}>
               {c.conexao ? (ehAparelho ? T.origemAparelho : T.origemDemonstracao) : T.procurando}
             </MetadataListItem>
-            <MetadataListItem label={T.endereco}>{ehAparelho ? location.host : T.semDado}</MetadataListItem>
+            <MetadataListItem label={T.endereco}>{ehAparelho ? (c.conexao?.endereco?.replace('http://', '') ?? location.host) : T.semDado}</MetadataListItem>
             <MetadataListItem label={T.versaoApi}>{e?.versao ?? T.semDado}</MetadataListItem>
             {ehAparelho && (
               <MetadataListItem label={T.paginaSimples}>
-                <Link href="/simples">{T.abrirPaginaSimples}</Link>
+                <Link href={`${c.conexao?.endereco ?? ''}/simples`} target="_blank">{T.abrirPaginaSimples}</Link>
               </MetadataListItem>
             )}
           </MetadataList>

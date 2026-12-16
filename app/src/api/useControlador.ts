@@ -12,11 +12,11 @@ const FALHAS_ATE_AVISO = 2;
 // build:pages força a demonstração (GitHub Pages não alcança o ESP32)
 const DEMO_FORCADA = import.meta.env.VITE_DEMO === '1';
 
-async function escolherConexao(): Promise<{ conexao: Conexao; primeiro?: Estado }> {
+async function escolherConexao(): Promise<{ conexao: Conexao }> {
   if (!DEMO_FORCADA) {
     try {
-      const primeiro = await lerEstadoDoAparelho(); // até 2,5 s
-      return { conexao: criarConexaoAparelho(), primeiro };
+      await lerEstadoDoAparelho(); // até 2,5 s
+      return { conexao: criarConexaoAparelho() };
     } catch {
       // sem aparelho: segue para a demonstração
     }
@@ -38,36 +38,38 @@ export interface Controlador {
   atualizar: () => Promise<void>;
 }
 
+/** Painel web: escolhe a conexão sozinho (aparelho ou demonstração). */
 export function useControlador(): Controlador {
   const [conexao, setConexao] = useState<Conexao | null>(null);
+
+  useEffect(() => {
+    let vivo = true;
+    let criada: Conexao | null = null;
+    escolherConexao().then(({ conexao: c }) => {
+      criada = c;
+      if (vivo) setConexao(c);
+      else if (c.tipo === 'demonstracao') (c as ConexaoDemonstracao).parar();
+    });
+    return () => {
+      vivo = false;
+      if (criada?.tipo === 'demonstracao') (criada as ConexaoDemonstracao).parar();
+    };
+  }, []);
+
+  return useLeitura(conexao);
+}
+
+/** Leitura periódica e comandos sobre uma conexão já escolhida. */
+export function useLeitura(conexao: Conexao | null, pausarOculto = true): Controlador {
   const [estado, setEstado] = useState<Estado | null>(null);
   const [atualizadoEm, setAtualizadoEm] = useState<Date | null>(null);
   const [falhas, setFalhas] = useState(0);
   const [ocupado, setOcupado] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const conexaoRef = useRef<Conexao | null>(null);
-
-  // Escolhe a conexão uma vez
   useEffect(() => {
-    let vivo = true;
-    escolherConexao().then(({ conexao: c, primeiro }) => {
-      if (!vivo) {
-        if (c.tipo === 'demonstracao') (c as ConexaoDemonstracao).parar();
-        return;
-      }
-      conexaoRef.current = c;
-      setConexao(c);
-      if (primeiro) {
-        setEstado(primeiro);
-        setAtualizadoEm(new Date());
-      }
-    });
-    return () => {
-      vivo = false;
-      const c = conexaoRef.current;
-      if (c?.tipo === 'demonstracao') (c as ConexaoDemonstracao).parar();
-    };
-  }, []);
+    conexaoRef.current = conexao;
+  }, [conexao]);
 
   const atualizar = useCallback(async () => {
     const c = conexaoRef.current;
@@ -88,14 +90,15 @@ export function useControlador(): Controlador {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let parado = false;
 
+    const oculto = () => pausarOculto && document.hidden;
     const ciclo = async () => {
-      if (parado || document.hidden) return;
+      if (parado || oculto()) return;
       await atualizar();
-      if (!parado && !document.hidden) timer = setTimeout(ciclo, INTERVALO_MS);
+      if (!parado && !oculto()) timer = setTimeout(ciclo, INTERVALO_MS);
     };
     const visibilidade = () => {
       clearTimeout(timer);
-      if (!document.hidden) ciclo();
+      if (!oculto()) ciclo();
     };
 
     ciclo();
@@ -105,7 +108,7 @@ export function useControlador(): Controlador {
       clearTimeout(timer);
       document.removeEventListener('visibilitychange', visibilidade);
     };
-  }, [conexao, atualizar]);
+  }, [conexao, atualizar, pausarOculto]);
 
   const executar = useCallback(
     async (comando: (c: Conexao) => Promise<void>) => {
