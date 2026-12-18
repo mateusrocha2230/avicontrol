@@ -13,12 +13,21 @@ const SENHA = 'ifrn2026'; // a mesma do firmware
 // Só as rotas que o firmware tem
 const ROTAS = /^\/(api\/estado|(modo|saida|fase|hora)\?[a-z0-9=&]+)$/;
 
+// Rotas de limites: respondem 303 (lemos o Location) ou HTML (/config)
+const ROTAS_BRUTAS = /^\/(config|padrao|limites\?[a-z0-9=&.]+)$/;
+
 ipcMain.on('endereco', (ev) => { ev.returnValue = ENDERECO; });
 
 ipcMain.handle('pedir', async (_ev, caminho) => {
   if (typeof caminho !== 'string' || !ROTAS.test(caminho)) throw new Error('Rota não permitida');
   const r = await fetch(ENDERECO + caminho, { signal: AbortSignal.timeout(2500), redirect: 'error' });
   return { status: r.status, corpo: await r.json().catch(() => null) };
+});
+
+ipcMain.handle('pedir-bruto', async (_ev, caminho) => {
+  if (typeof caminho !== 'string' || !ROTAS_BRUTAS.test(caminho)) throw new Error('Rota não permitida');
+  const r = await fetch(ENDERECO + caminho, { signal: AbortSignal.timeout(2500), redirect: 'manual' });
+  return { status: r.status, location: r.headers.get('location'), texto: await r.text() };
 });
 
 const netsh = (args) =>

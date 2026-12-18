@@ -7,6 +7,12 @@ export type Fase = 'FRANGO' | 'POSTURA';
 export type Fonte = 'DS18B20' | 'DHT11' | 'NENHUMA';
 export type TipoAlarme = 'NENHUM' | 'SENSOR' | 'TEMP_BAIXA' | 'TEMP_ALTA';
 
+/** Temperatura máxima por semana do frango (1ª a 6ª) e da fase postura. */
+export interface Limites {
+  semanas: number[]; // 6 valores
+  postura: number;
+}
+
 export interface Estado {
   versao: string;
   hora: string; // "HH:MM"
@@ -41,6 +47,10 @@ export interface Conexao {
   definirSaida(s: Saida): Promise<void>;
   definirFase(f: Fase, semana: number): Promise<void>;
   acertarHora(h: number, min: number): Promise<void>;
+  lerLimites(): Promise<Limites>;
+  /** Rejeita se o controlador recusar os valores (redirecionamento com erro=1). */
+  salvarLimites(l: Limites): Promise<void>;
+  restaurarPadrao(): Promise<void>;
 }
 
 /** Confere se um objeto recebido tem a forma de Estado. */

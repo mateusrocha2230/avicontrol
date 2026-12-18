@@ -9,6 +9,7 @@ import { useState } from 'react';
 import type { Fase } from '../api/tipos';
 import { FASES } from '../api/tipos';
 import type { Controlador } from '../api/useControlador';
+import { useLimites } from '../api/useLimites';
 import { TabelaSimples } from '../componentes/TabelaSimples';
 import { faixaFrango } from '../demo/simulador';
 import { faixa } from '../formato';
@@ -16,6 +17,7 @@ import { NOME_FASE, T } from '../textos';
 
 export function Lote({ c }: { c: Controlador }) {
   const e = c.estado;
+  const limites = useLimites(c.conexao, e?.faixa.max);
   // Rascunho: enquanto nada foi escolhido, mostra o valor do controlador
   const [faseEscolhida, setFase] = useState<Fase | null>(null);
   const [semanaEscolhida, setSemana] = useState<number | null>(null);
@@ -87,9 +89,9 @@ export function Lote({ c }: { c: Controlador }) {
           <TabelaSimples
             titulo={T.tabela1}
             colunas={[T.colSemana, T.colFaixa, T.colAtual]}
-            linhas={faixaFrango.map(([min, max], i) => [
+            linhas={faixaFrango.map(([min, padrao], i) => [
               `${i + 1}ª`,
-              faixa(min, max),
+              faixa(min, limites?.semanas[i] ?? padrao),
               semanaAtual === i + 1 ? T.atual : '',
             ])}
             destaque={semanaAtual != null ? semanaAtual - 1 : null}

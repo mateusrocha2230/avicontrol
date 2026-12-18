@@ -9,6 +9,7 @@ import { useLeitura } from '../api/useControlador';
 import { defaultThemeSlug, themes } from '../astryx-themes';
 import { PainelDemonstracao } from '../componentes/PainelDemonstracao';
 import { Aparelho } from '../telas/Aparelho';
+import { Limites } from '../telas/Limites';
 import { Lote } from '../telas/Lote';
 import { T } from '../textos';
 import { criarConexaoWindows } from './conexaoWindows';
@@ -17,6 +18,7 @@ import { Painel } from './Painel';
 const TELAS = [
   { id: 'painel', nome: 'Painel', icone: 'M4 4h7v9H4zM13 4h7v5h-7zM13 11h7v9h-7zM4 15h7v5H4z' },
   { id: 'lote', nome: T.telas.lote, icone: 'M12 3c4 0 7 5.5 7 10a7 7 0 0 1-14 0c0-4.5 3-10 7-10z' },
+  { id: 'limites', nome: T.telas.limites, icone: 'M12 3v12M8 11l4 4 4-4M5 20h14' },
   { id: 'aparelho', nome: T.telas.aparelho, icone: 'M7 7h10v10H7zM10 2v5M14 2v5M10 17v5M14 17v5M2 10h5M2 14h5M17 10h5M17 14h5' },
 ] as const;
 
@@ -132,6 +134,7 @@ function Janela({ conexao, demo, iniciarDemo, sairDemo }: Props) {
           <>
             {tela === 'painel' && <Painel c={c} />}
             {tela === 'lote' && <div className="dk-formulario"><Lote c={c} /></div>}
+            {tela === 'limites' && <div className="dk-formulario"><Limites c={c} /></div>}
             {tela === 'aparelho' && <div className="dk-formulario"><Aparelho c={c} /></div>}
             {demo && tela === 'painel' && (
               <div className="dk-cartao">

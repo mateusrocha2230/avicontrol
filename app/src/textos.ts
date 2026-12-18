@@ -12,6 +12,7 @@ export const T = {
     iluminacao: 'Iluminação',
     lote: 'Lote',
     aparelho: 'Aparelho',
+    limites: 'Limites',
   },
   navegacao: 'Telas do painel',
 
@@ -97,6 +98,29 @@ export const T = {
     ['Frango, 2ª a 6ª semana', '04:00 às 22:00', '18 h', 'Tabela 1'],
     ['Poedeira em produção', '04:00 às 20:00', '16 h', '20 a 28 °C'],
   ],
+
+  // ---------- Limites de temperatura ----------
+  limites: {
+    titulo: 'Temperatura máxima por semana',
+    explicacao: 'Escolha a temperatura máxima de cada semana do frango e da fase postura. A mínima é fixa (ABREU, 2019).',
+    semana: (n: number) => `${n}ª semana`,
+    postura: 'Postura',
+    minima: (v: string) => `mínima fixa: ${v} °C`,
+    salvar: 'Salvar',
+    restaurar: 'Restaurar padrão',
+    salvo: 'Limites salvos no controlador.',
+    recusado: 'O controlador recusou os valores',
+    recusadoDetalhe: 'Use de 10 a 45 °C, acima da mínima. Nada foi alterado.',
+    semLeitura: 'Não foi possível ler os limites do controlador',
+    semLeituraDetalhe: 'Confira a conexão com a rede Galinheiro-TCC.',
+    nota: 'Valores de 10 a 45 °C, de 0,5 em 0,5, maiores que a mínima. Aceita ponto ou vírgula.',
+    erro: {
+      invalido: 'Digite um número.',
+      foraDaFaixa: 'Use de 10 a 45 °C.',
+      menorQueMinima: 'A máxima precisa ser maior que a mínima.',
+      passo: 'Use passos de 0,5 °C (ex.: 28 ou 28,5).',
+    },
+  },
 
   // ---------- Aparelho ----------
   relogio: 'Relógio',

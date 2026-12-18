@@ -64,9 +64,14 @@ struct Programa {
 
 // Faixa de conforto para frangos por semana de vida (ABREU, 2019).
 // Na 6a semana a tabela indica 20 °C; foi usada tolerância de 1 °C.
-const float faixaFrango[6][2] = {
+// A mínima é fixa; a máxima (índice 1) pode ser alterada pelo painel e fica salva
+// no Preferences ("max1" a "max6"). Valores de fábrica em MAX_FRANGO_PADRAO.
+float faixaFrango[6][2] = {
   {32, 35}, {29, 32}, {26, 29}, {23, 26}, {20, 23}, {19, 21}
 };
+const float MAX_FRANGO_PADRAO[6] = {35, 32, 29, 26, 23, 21};
+const float MAX_POSTURA_PADRAO = 28;
+const float LIMITE_TEMP_MIN = 10, LIMITE_TEMP_MAX = 45;  // faixa aceita para a máxima
 
 const char* NOME_MODO[]  = {"AUTOMATICO", "MANUAL", "MONITORAMENTO"};
 const char* NOME_SAIDA[] = {"DESLIGADA", "QUENTE", "FRIA", "QUENTE+FRIA"};
@@ -91,7 +96,7 @@ Saida saidaAtual = NENHUMA;
 Fase  fase = FRANGO;
 uint8_t semanaLote = 1;       // 1 a 6, usado na fase FRANGO
 float tempPostMin = 20.0;     // ponto de partida para testes; ajustar
-float tempPostMax = 28.0;     // com orientação técnica e manual da linhagem
+float tempPostMax = MAX_POSTURA_PADRAO;  // alterável pelo painel ("maxPost")
 float temperatura = NAN, umidade = NAN;
 bool sensorDsOk = false, alarme = false, silenciado = false;
 unsigned long ultimaLeitura = 0;
@@ -166,8 +171,9 @@ void aplicarSaida(Saida s) {
 
 // ---------- Sensores ----------
 void lerSensores() {
-  ds18b20.requestTemperatures();
+  // Lê a conversão pedida no ciclo anterior e já pede a próxima (sem bloquear o loop)
   float tDs = ds18b20.getTempCByIndex(0);
+  ds18b20.requestTemperatures();
   sensorDsOk = (tDs != DEVICE_DISCONNECTED_C);
 
   float h  = dht.readHumidity();
@@ -188,7 +194,11 @@ void verificarAlarme() {
 
 void tocarBuzzer() {
   bool apito = alarme && !silenciado && (millis() % 2000 < 200);
-  digitalWrite(PINO_BUZZER, apito ? HIGH : LOW);
+  static bool tocando = false;
+  if (apito == tocando) return;  // só mexe no buzzer quando o estado muda
+  tocando = apito;
+  if (apito) tone(PINO_BUZZER, 2000);
+  else noTone(PINO_BUZZER);
 }
 
 // ---------- Relógio DS1302 ----------
@@ -328,6 +338,106 @@ bool lerNumero(const char* nome, int &valor) {
   return true;
 }
 
+// ---------- Temperatura máxima por semana ----------
+void carregarMaximas() {
+  for (int i = 0; i < 6; i++) {
+    char chave[6];
+    snprintf(chave, sizeof(chave), "max%d", i + 1);
+    float v = memoria.getFloat(chave, MAX_FRANGO_PADRAO[i]);
+    // ignora valor gravado fora da faixa válida
+    faixaFrango[i][1] = (v >= LIMITE_TEMP_MIN && v <= LIMITE_TEMP_MAX && v > faixaFrango[i][0])
+                        ? v : MAX_FRANGO_PADRAO[i];
+  }
+  float v = memoria.getFloat("maxPost", MAX_POSTURA_PADRAO);
+  tempPostMax = (v >= LIMITE_TEMP_MIN && v <= LIMITE_TEMP_MAX && v > tempPostMin)
+                ? v : MAX_POSTURA_PADRAO;
+}
+
+// Aceita ponto ou vírgula. Devolve false se não for um número.
+bool lerDecimal(const String &texto, float &valor) {
+  String s = texto;
+  s.trim();
+  s.replace(',', '.');
+  if (s.length() == 0 || s.length() > 6) return false;
+  bool ponto = false, digito = false;
+  for (unsigned int i = 0; i < s.length(); i++) {
+    char c = s[i];
+    if (c == '.' && !ponto) ponto = true;
+    else if (isDigit(c)) digito = true;
+    else return false;
+  }
+  if (!digito) return false;
+  valor = s.toFloat();
+  return true;
+}
+
+void voltarConfig(bool ok) {
+  servidor.sendHeader("Location", ok ? "/config?ok=1" : "/config?erro=1");
+  servidor.send(303);
+}
+
+// GET /limites?m1=35&...&m6=21&mp=28 : valida tudo antes de salvar (ou não salva nada)
+void salvarLimites() {
+  float novo[7];  // 0 a 5 = semanas 1 a 6; 6 = postura
+  for (int i = 0; i < 7; i++) {
+    char nome[4];
+    if (i < 6) snprintf(nome, sizeof(nome), "m%d", i + 1);
+    else strcpy(nome, "mp");
+    float minima = (i < 6) ? faixaFrango[i][0] : tempPostMin;
+    novo[i] = (i < 6) ? faixaFrango[i][1] : tempPostMax;  // ausente: mantém o atual
+    if (!servidor.hasArg(nome)) continue;
+    if (!lerDecimal(servidor.arg(nome), novo[i]) ||
+        novo[i] < LIMITE_TEMP_MIN || novo[i] > LIMITE_TEMP_MAX || novo[i] <= minima) {
+      voltarConfig(false);
+      return;
+    }
+  }
+  for (int i = 0; i < 6; i++) {
+    char chave[6];
+    snprintf(chave, sizeof(chave), "max%d", i + 1);
+    faixaFrango[i][1] = novo[i];
+    memoria.putFloat(chave, novo[i]);
+  }
+  tempPostMax = novo[6];
+  memoria.putFloat("maxPost", tempPostMax);
+  voltarConfig(true);
+}
+
+void restaurarPadrao() {
+  for (int i = 0; i < 6; i++) {
+    char chave[6];
+    snprintf(chave, sizeof(chave), "max%d", i + 1);
+    faixaFrango[i][1] = MAX_FRANGO_PADRAO[i];
+    memoria.putFloat(chave, MAX_FRANGO_PADRAO[i]);
+  }
+  tempPostMax = MAX_POSTURA_PADRAO;
+  memoria.putFloat("maxPost", tempPostMax);
+  voltarConfig(true);
+}
+
+// GET /config : formulário com os valores atuais (inputs m1..m6 e mp)
+void paginaConfig() {
+  String h = F("<!DOCTYPE html><html><head><meta charset='utf-8'>"
+               "<meta name='viewport' content='width=device-width'><title>Limites</title></head>"
+               "<body style='font-family:sans-serif;max-width:420px;margin:auto'>"
+               "<h2>Temperatura m&aacute;xima</h2>");
+  if (servidor.hasArg("ok")) h += "<p style='color:green'>Salvo.</p>";
+  if (servidor.hasArg("erro")) h += "<p style='color:red'>Valor inv&aacute;lido (10 a 45 &deg;C e maior que a m&iacute;nima).</p>";
+  h += "<form action='/limites'>";
+  for (int i = 0; i < 7; i++) {
+    float minima = (i < 6) ? faixaFrango[i][0] : tempPostMin;
+    float maxima = (i < 6) ? faixaFrango[i][1] : tempPostMax;
+    h += (i < 6) ? "<p>Semana " + String(i + 1) : String("<p>Postura");
+    h += " (m&iacute;n. " + String(minima, 0) + "): <input name='";
+    h += (i < 6) ? "m" + String(i + 1) : String("mp");
+    h += "' value='" + String(maxima, 1) + "' size='4' inputmode='decimal'> &deg;C</p>";
+  }
+  h += "<button>Salvar</button></form>"
+       "<p><a href='/padrao'>Restaurar padr&atilde;o</a> | <a href='/simples'>Voltar</a></p>"
+       "</body></html>";
+  servidor.send(200, "text/html", h);
+}
+
 // ---------- API para o painel: GET /api/estado ----------
 void enviarEstado() {
   Programa p = programaAtual();
@@ -403,6 +513,9 @@ void configurarServidor() {
   });
   servidor.on("/simples", paginaInicial);  // página simples, sempre disponível
   servidor.on("/api/estado", HTTP_GET, enviarEstado);
+  servidor.on("/config", HTTP_GET, paginaConfig);
+  servidor.on("/limites", HTTP_GET, salvarLimites);
+  servidor.on("/padrao", HTTP_GET, restaurarPadrao);
   servidor.on("/modo", [] {
     modo = (Modo)constrain(servidor.arg("m").toInt(), 0, 2);
     memoria.putUChar("modo", modo); responder();
@@ -450,6 +563,7 @@ void setup() {
   pinMode(PINO_RELE_FRIA, OUTPUT);
   pinMode(PINO_RELE_RESERVA, OUTPUT);
   pinMode(PINO_BUZZER, OUTPUT);
+  noTone(PINO_BUZZER);
   digitalWrite(PINO_BUZZER, LOW);
   pinMode(PINO_BOTAO_MODO, INPUT_PULLUP);
   pinMode(PINO_BOTAO_SEL, INPUT_PULLUP);
@@ -463,6 +577,8 @@ void setup() {
   escreverLinha(1, "Iniciando...");
 
   ds18b20.begin();
+  ds18b20.setWaitForConversion(false);  // não trava o loop esperando a conversão
+  ds18b20.requestTemperatures();
   dht.begin();
   iniciarRelogio();
 
@@ -471,6 +587,7 @@ void setup() {
   saidaManual = (Saida)memoria.getUChar("saida", NENHUMA);
   fase        = (Fase)memoria.getUChar("fase", FRANGO);
   semanaLote  = memoria.getUChar("semana", 1);
+  carregarMaximas();
 
   // Arquivos do painel. Se o LittleFS não estiver gravado, segue sem ele
   // e o endereço "/" mostra a página simples.

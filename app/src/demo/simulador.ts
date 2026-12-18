@@ -2,8 +2,9 @@
 // para a demonstração. As funções têm os mesmos nomes e a mesma regra do .ino.
 // Só os sensores são simulados; a temperatura simulada não depende das luzes.
 
-import type { Estado, Fase, Modo, Saida, TipoAlarme } from '../api/tipos';
+import type { Estado, Fase, Limites, Modo, Saida, TipoAlarme } from '../api/tipos';
 import { FASES, MODOS, SAIDAS } from '../api/tipos';
+import { MAXIMAS_PADRAO, validarLimites } from '../limites';
 
 // enum Modo  { AUTOMATICO, MANUAL, MONITORAMENTO };
 // enum Saida { NENHUMA, QUENTE, FRIA, AMBAS };
@@ -53,7 +54,8 @@ export class Simulador {
   fase = FRANGO;
   semanaLote = 1;
   tempPostMin = 20.0;
-  tempPostMax = 28.0;
+  tempPostMax = MAXIMAS_PADRAO.postura;
+  maxFrango = [...MAXIMAS_PADRAO.semanas]; // máxima por semana, alterável como no firmware
   temperatura = NaN;
   umidade = NaN;
   sensorDsOk = false;
@@ -88,7 +90,7 @@ export class Simulador {
       else { inicioLuz = 4 * 60; fimLuz = 22 * 60; }                       // 18 h de luz
       const i = constrain(this.semanaLote, 1, 6) - 1;
       tempMin = faixaFrango[i][0];
-      tempMax = faixaFrango[i][1];
+      tempMax = this.maxFrango[i];
     } else {
       inicioLuz = 4 * 60; fimLuz = 20 * 60;                               // 16 h de luz
       tempMin = this.tempPostMin;
@@ -251,6 +253,24 @@ export class Simulador {
   rotaFase(f: number, sem?: number): void {
     this.fase = constrain(f, 0, 1);
     if (sem !== undefined) this.semanaLote = constrain(sem, 1, 6);
+  }
+
+  /** GET /limites: valida tudo e só então grava. Devolve false se recusar. */
+  rotaLimites(l: Limites): boolean {
+    if (validarLimites(l)) return false;
+    this.maxFrango = [...l.semanas];
+    this.tempPostMax = l.postura;
+    return true;
+  }
+
+  /** GET /padrao */
+  rotaPadrao(): void {
+    this.maxFrango = [...MAXIMAS_PADRAO.semanas];
+    this.tempPostMax = MAXIMAS_PADRAO.postura;
+  }
+
+  limites(): Limites {
+    return { semanas: [...this.maxFrango], postura: this.tempPostMax };
   }
 
   /** Troca o cenário. O ambiente muda aos poucos, como num galinheiro real. */

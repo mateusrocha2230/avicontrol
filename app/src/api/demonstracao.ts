@@ -3,7 +3,7 @@
 // loop() a cada 2 s, como o ESP32.
 
 import { Simulador } from '../demo/simulador';
-import type { Conexao, Fase, Modo, Saida } from './tipos';
+import type { Conexao, Fase, Limites, Modo, Saida } from './tipos';
 import { FASES, MODOS, SAIDAS } from './tipos';
 
 export interface ConexaoDemonstracao extends Conexao {
@@ -41,6 +41,18 @@ export function criarConexaoDemonstracao(): ConexaoDemonstracao {
     acertarHora: async (h: number, min: number) => {
       await atraso();
       simulador.acertarHora(h, min);
+    },
+    lerLimites: async () => {
+      await atraso();
+      return simulador.limites();
+    },
+    salvarLimites: async (l: Limites) => {
+      await atraso();
+      if (!simulador.rotaLimites(l)) throw new Error('O controlador recusou os valores');
+    },
+    restaurarPadrao: async () => {
+      await atraso();
+      simulador.rotaPadrao();
     },
   };
 }

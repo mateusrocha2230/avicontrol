@@ -9,6 +9,7 @@ import { defaultThemeSlug, themes } from './astryx-themes';
 import { BarraInferior } from './componentes/BarraInferior';
 import { Aparelho } from './telas/Aparelho';
 import { Iluminacao } from './telas/Iluminacao';
+import { Limites } from './telas/Limites';
 import { Lote } from './telas/Lote';
 import { TELAS, useTela } from './telas/rotas';
 import { Visao } from './telas/Visao';
@@ -62,6 +63,7 @@ export default function App() {
           {tela === 'visao' && <Visao c={c} />}
           {tela === 'iluminacao' && <Iluminacao c={c} />}
           {tela === 'lote' && <Lote c={c} />}
+          {tela === 'limites' && <Limites c={c} />}
           {tela === 'aparelho' && <Aparelho c={c} />}
         </VStack>
         {estreito && <div className="av-espaco-barra" aria-hidden="true" />}

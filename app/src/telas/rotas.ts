@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-export const TELAS = ['visao', 'iluminacao', 'lote', 'aparelho'] as const;
+export const TELAS = ['visao', 'iluminacao', 'lote', 'limites', 'aparelho'] as const;
 export type Tela = (typeof TELAS)[number];
 
 function lerHash(): Tela {
