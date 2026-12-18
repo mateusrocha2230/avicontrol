@@ -2,6 +2,7 @@
 // O alarme fica numa região aria-live="assertive"; os demais avisos, "polite".
 
 import { Banner } from '@astryxdesign/core/Banner';
+import { Button } from '@astryxdesign/core/Button';
 import { VStack } from '@astryxdesign/core/VStack';
 import type { Estado } from '../api/tipos';
 import { grau, limite } from '../formato';
@@ -48,18 +49,34 @@ function outrosAvisos(e: Estado | null, semContato: boolean): Aviso[] {
   return lista;
 }
 
-function Aviso({ aviso }: { aviso: Aviso }) {
-  return <Banner status={aviso.status} title={aviso.titulo} description={aviso.descricao} />;
+function Aviso({ aviso, acao }: { aviso: Aviso; acao?: React.ReactNode }) {
+  return <Banner status={aviso.status} title={aviso.titulo} description={aviso.descricao} endContent={acao} />;
 }
 
-export function FaixaEstado({ estado, semContato }: { estado: Estado | null; semContato: boolean }) {
+interface Props {
+  estado: Estado | null;
+  semContato: boolean;
+  /** Rota /silenciar do firmware; sem ela, o botão não aparece. */
+  aoSilenciar?: () => void;
+}
+
+export function FaixaEstado({ estado, semContato, aoSilenciar }: Props) {
   const alarme = estado && !semContato ? avisoDeAlarme(estado) : null;
   const outros = outrosAvisos(estado, semContato);
 
   return (
     <VStack gap={2}>
       <div aria-live="assertive" aria-atomic="true" className="av-regiao-aviso">
-        {alarme && <Aviso aviso={alarme} />}
+        {alarme && (
+          <Aviso
+            aviso={alarme}
+            acao={
+              aoSilenciar && !estado?.alarme.silenciado ? (
+                <Button label={T.silenciarAlarme} onClick={aoSilenciar} />
+              ) : undefined
+            }
+          />
+        )}
       </div>
       <div aria-live="polite" className="av-regiao-aviso">
         {outros.length > 0 && (

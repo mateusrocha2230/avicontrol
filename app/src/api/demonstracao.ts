@@ -38,9 +38,13 @@ export function criarConexaoDemonstracao(): ConexaoDemonstracao {
       await atraso();
       simulador.rotaFase(FASES.indexOf(f), semana);
     },
-    acertarHora: async (h: number, min: number) => {
+    acertarHora: async (h: number, min: number, data?: Date) => {
       await atraso();
-      simulador.acertarHora(h, min);
+      simulador.acertarHora(h, min, data);
+    },
+    silenciar: async () => {
+      await atraso();
+      simulador.rotaSilenciar();
     },
     lerLimites: async () => {
       await atraso();

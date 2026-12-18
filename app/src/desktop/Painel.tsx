@@ -7,7 +7,7 @@ import { FaixaEstado } from '../componentes/FaixaEstado';
 import { LinhaDoTempo } from '../componentes/LinhaDoTempo';
 import { TelaLcd } from '../componentes/TelaLcd';
 import { faixa, porcento, semanaOrdinal } from '../formato';
-import { hhmm, horasDeLuz, minutos, porTemperatura, proximaTroca } from '../programaLuz';
+import { hhmm, horasDeLuz, minutos, proximaTroca } from '../programaLuz';
 import { LUZ_ACESA, NOME_FASE, NOME_FONTE, NOME_MODO, NOME_SAIDA, T } from '../textos';
 import { Medidor } from './Medidor';
 
@@ -58,7 +58,7 @@ export function Painel({ c }: { c: Controlador }) {
 
   return (
     <>
-      <FaixaEstado estado={e} semContato={c.semContato} />
+      <FaixaEstado estado={e} semContato={c.semContato} aoSilenciar={parado ? undefined : () => c.executar((x) => x.silenciar())} />
       {c.erro && <p className="dk-erro" role="alert">{T.erroComando}</p>}
 
       <div className="dk-grade">
@@ -79,9 +79,6 @@ export function Painel({ c }: { c: Controlador }) {
           </div>
           {e?.friaDemonstracao && <p className="dk-suave">{T.friaDemonstracao}</p>}
           <p className="av-oculto" aria-live="polite">{e ? LUZ_ACESA[e.saidaAtual] : T.semDado}</p>
-          {e && e.modo === 'AUTOMATICO' && porTemperatura(e) && e.saidaAtual === 'QUENTE+FRIA' && (
-            <p className="dk-resumo" role="status">{T.aquecendo}</p>
-          )}
         </section>
 
         <div className="dk-pilha">
@@ -132,7 +129,7 @@ export function Painel({ c }: { c: Controlador }) {
         <section className="dk-cartao dk-programa">
           <h2>{T.programaHoje}</h2>
           {e && <LinhaDoTempo programa={e.programa} hora={e.horaValida ? e.hora : null} />}
-          {e && <p className="dk-suave">{T.luzDas(e.programa.inicio, e.programa.fim, horasDeLuz(e.programa))} {porTemperatura(e) ? T.notaAquecimento : T.notaTemperatura}</p>}
+          {e && <p className="dk-suave">{T.luzDas(e.programa.inicio, e.programa.fim, horasDeLuz(e.programa))} {T.notaTemperatura}</p>}
         </section>
       </div>
     </>

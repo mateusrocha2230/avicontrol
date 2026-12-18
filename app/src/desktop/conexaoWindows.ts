@@ -3,7 +3,7 @@
 
 import type { Conexao, Fase, Limites, Modo, Saida } from '../api/tipos';
 import { caminhoLimites, lerLimitesDoHtml, resultadoDoLocation } from '../limites';
-import { FASES, MODOS, SAIDAS, ehEstado } from '../api/tipos';
+import { FASES, MODOS, SAIDAS, caminhoHora, ehEstado } from '../api/tipos';
 
 export interface Ponte {
   endereco: string;
@@ -46,7 +46,8 @@ export function criarConexaoWindows(ponte: Ponte): Conexao {
     definirSaida: (s: Saida) => comando(`/saida?s=${SAIDAS.indexOf(s)}&json=1`),
     definirFase: (f: Fase, semana: number) =>
       comando(`/fase?f=${FASES.indexOf(f)}&sem=${semana}&json=1`),
-    acertarHora: (h: number, min: number) => comando(`/hora?h=${h}&min=${min}&json=1`),
+    acertarHora: (h: number, min: number, data?: Date) => comando(caminhoHora(h, min, data)),
+    silenciar: () => comando('/silenciar?json=1'),
     lerLimites: async () => {
       const r = await ponte.pedirBruto('/config');
       const l = r.status === 200 ? lerLimitesDoHtml(r.texto) : null;

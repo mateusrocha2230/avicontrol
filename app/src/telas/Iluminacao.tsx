@@ -8,7 +8,7 @@ import type { Modo, Saida } from '../api/tipos';
 import { MODOS, SAIDAS } from '../api/tipos';
 import type { Controlador } from '../api/useControlador';
 import { LinhaDoTempo } from '../componentes/LinhaDoTempo';
-import { horasDeLuz, porTemperatura } from '../programaLuz';
+import { horasDeLuz } from '../programaLuz';
 import { LUZ_ACESA, NOME_MODO, NOME_SAIDA, T } from '../textos';
 
 export function Iluminacao({ c }: { c: Controlador }) {
@@ -74,7 +74,7 @@ export function Iluminacao({ c }: { c: Controlador }) {
           ) : (
             <Text color="secondary">{T.semDado}</Text>
           )}
-          <Text weight="medium">{e && porTemperatura(e) ? T.notaAquecimento : T.notaTemperatura}</Text>
+          <Text weight="medium">{T.notaTemperatura}</Text>
         </VStack>
       </Section>
     </VStack>

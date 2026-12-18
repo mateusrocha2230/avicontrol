@@ -67,8 +67,6 @@ export class Simulador {
 
   // ---------- Simulação ----------
   cenario: Cenario = 'normal';
-  private aquecendo = false;
-  private quenteDemais = false;
   private tempAmbiente = NaN; // temperatura "real" do galinheiro simulado
   private umidAmbiente = 62;
   private deslocamentoMs = 0; // diferença entre o relógio simulado e o real
@@ -110,32 +108,6 @@ export class Simulador {
     return FRIA;
   }
 
-  // ---------- Controle por temperatura (frango, 1ª a 3ª semana) ----------
-  saidaComTemperatura(m: number): number {
-    const p = this.programaAtual();
-    const t = this.temperatura;
-    if (Number.isNaN(t)) { this.aquecendo = false; return NENHUMA; }
-
-    if (t < p.tempMin) this.aquecendo = true;
-    else if (t >= p.tempMin + 1.5) this.aquecendo = false;
-
-    if (t > p.tempMax) this.quenteDemais = true;
-    else if (t <= p.tempMax - 0.5) this.quenteDemais = false;
-
-    if (this.aquecendo) return AMBAS;
-    if (this.quenteDemais) return NENHUMA;
-    return this.saidaAutomatica(m);
-  }
-
-  private porTemperatura(): boolean {
-    return this.fase === FRANGO && this.semanaLote <= 3;
-  }
-
-  saidaDoAutomatico(m: number): number {
-    if (this.porTemperatura()) return this.saidaComTemperatura(m);
-    return this.saidaAutomatica(m); // 4ª semana em diante e poedeiras: só o horário
-  }
-
   aplicarSaida(s: number): void {
     this.saidaAtual = s;
   }
@@ -145,9 +117,7 @@ export class Simulador {
     const p = this.programaAtual();
     const meio = (p.tempMin + p.tempMax) / 2;
     if (this.cenario === 'abaixo') {
-      // Na 1ª a 3ª semana, cada lâmpada acesa aquece o galinheiro simulado
-      const calor = this.saidaAtual === AMBAS ? 6 : this.saidaAtual === NENHUMA ? 0 : 2; // °C
-      return p.tempMin - 3 + (this.porTemperatura() ? calor : 0);
+      return p.tempMin - 3;
     }
     if (this.cenario === 'acima') return p.tempMax + 3;
     return meio;
@@ -193,10 +163,10 @@ export class Simulador {
     return d.getHours() * 60 + d.getMinutes();
   }
 
-  /** Acerta a hora simulada (mesma regra da rota /hora: segundos zerados). */
-  acertarHora(hh: number, mm: number): void {
-    const d = this.dataSimulada();
-    const alvo = new Date(d.getFullYear(), d.getMonth(), d.getDate(), hh, mm, 0, 0);
+  /** Acerta a hora simulada (rota /hora: sem data, mantém o dia e zera os segundos). */
+  acertarHora(hh: number, mm: number, data?: Date): void {
+    const d = data ?? this.dataSimulada();
+    const alvo = new Date(d.getFullYear(), d.getMonth(), d.getDate(), hh, mm, data ? data.getSeconds() : 0, 0);
     this.deslocamentoMs = alvo.getTime() - this.agora();
   }
 
@@ -232,7 +202,7 @@ export class Simulador {
 
   // Aplica a saída do modo atual (no loop e logo depois de cada comando)
   atualizarSaida(minutos = this.minutosDoDia()): void {
-    if (this.modo === AUTOMATICO) this.aplicarSaida(this.saidaDoAutomatico(minutos));
+    if (this.modo === AUTOMATICO) this.aplicarSaida(this.saidaAutomatica(minutos));
     else if (this.modo === MANUAL) this.aplicarSaida(this.saidaManual);
     else this.aplicarSaida(NENHUMA);
   }
@@ -261,6 +231,11 @@ export class Simulador {
     this.fase = constrain(f, 0, 1);
     if (sem !== undefined) this.semanaLote = constrain(sem, 1, 6);
     this.atualizarSaida();
+  }
+
+  /** GET /silenciar */
+  rotaSilenciar(): void {
+    if (this.alarme) this.silenciado = true;
   }
 
   /** GET /limites: valida tudo e só então grava. Devolve false se recusar. */

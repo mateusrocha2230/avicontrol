@@ -36,7 +36,7 @@ export function Visao({ c }: { c: Controlador }) {
   return (
     <VStack gap={4}>
       <Heading level={1}>{T.telas.visao}</Heading>
-      <FaixaEstado estado={e} semContato={c.semContato} />
+      <FaixaEstado estado={e} semContato={c.semContato} aoSilenciar={c.ocupado ? undefined : () => c.executar((x) => x.silenciar())} />
 
       <Grid columns={{ minWidth: 300, max: 2 }} gap={4}>
         <Section padding={4}>

@@ -11,7 +11,7 @@ const REDE = 'Galinheiro-TCC';
 const SENHA = 'ifrn2026'; // a mesma do firmware
 
 // Só as rotas que o firmware tem
-const ROTAS = /^\/(api\/estado|(modo|saida|fase|hora)\?[a-z0-9=&]+)$/;
+const ROTAS = /^\/(api\/estado|(modo|saida|fase|hora|silenciar)\?[a-z0-9=&]+)$/;
 
 // Rotas de limites: respondem 303 (lemos o Location) ou HTML (/config)
 const ROTAS_BRUTAS = /^\/(config|padrao|limites\?[a-z0-9=&.]+)$/;

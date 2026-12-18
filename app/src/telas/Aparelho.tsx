@@ -41,7 +41,7 @@ export function Aparelho({ c }: { c: Controlador }) {
     diferenca = d === 0 ? T.semDiferenca : d > 0 ? T.adiantado(d) : T.atrasado(-d);
   }
 
-  const enviar = (h: number, m: number) => c.executar((x) => x.acertarHora(h, m));
+  const enviar = (h: number, m: number, data?: Date) => c.executar((x) => x.acertarHora(h, m, data));
   const ehAparelho = c.conexao?.tipo === 'aparelho';
 
   return (
@@ -70,7 +70,7 @@ export function Aparelho({ c }: { c: Controlador }) {
               isDisabled={bloqueado}
               onClick={() => {
                 const agora = new Date();
-                enviar(agora.getHours(), agora.getMinutes());
+                enviar(agora.getHours(), agora.getMinutes(), agora); // data e segundos também
               }}
             />
           </HStack>

@@ -12,6 +12,12 @@
  * Bibliotecas (Gerenciador de Bibliotecas da IDE):
  *   OneWire, DallasTemperature, DHT sensor library (Adafruit),
  *   LiquidCrystal I2C (Frank de Brabander), Rtc by Makuna
+ *
+ * Versão unificada (17/12/2026):
+ *   - painel novo em LittleFS + /api/estado (app do PC) + /simples
+ *   - temperatura máxima por semana editável em /config (salva na memória)
+ *   - leitura do DS18B20 sem bloquear o loop; buzzer por tone()
+ *   - acerto de data e hora (inclusive "usar hora do celular") e /silenciar
  */
 
 #include <WiFi.h>
@@ -41,6 +47,7 @@
 // LCD: SDA no D21, SCL no D22, VCC no VIN (5 V)
 
 // Endereço do LCD: normalmente 0x27; alguns módulos usam 0x3F.
+// O programa procura o endereço sozinho; este valor só é usado se nada for achado.
 #define ENDERECO_LCD 0x27
 
 // Relés com jumper em L acionam em nível baixo.
@@ -88,7 +95,7 @@ const char* SAIDA_LCD[]  = {"DESL", "QUENTE", "FRIA", "AMBAS"};
 OneWire barramento(PINO_DS18B20);
 DallasTemperature ds18b20(&barramento);
 DHT dht(PINO_DHT, DHT11);
-LiquidCrystal_I2C lcd(ENDERECO_LCD, 16, 2);
+LiquidCrystal_I2C *lcd = nullptr;  // criado no setup(), depois de achar o endereço
 ThreeWire fioRtc(PINO_RTC_DAT, PINO_RTC_CLK, PINO_RTC_RST);  // DAT, CLK, RST
 RtcDS1302<ThreeWire> relogio(fioRtc);
 WebServer servidor(80);
@@ -108,7 +115,6 @@ unsigned long ultimaLeitura = 0;
 uint8_t ciclo = 0;            // alterna a segunda linha do LCD
 char lcdL1[17] = "", lcdL2[17] = "";  // cópia do texto do LCD para o painel
 bool arquivosOk = false;      // LittleFS montado (painel gravado na memória)
-bool aquecendo = false, quenteDemais = false;  // controle por temperatura
 
 // ---------- Programa de luz ----------
 Programa programaAtual() {
@@ -142,30 +148,6 @@ Saida saidaAutomatica(uint16_t m) {
   if (noIntervalo(m, p.inicioLuz, fimAmanhecer) ||
       noIntervalo(m, inicioEntardec, p.fimLuz)) return QUENTE;
   return FRIA;
-}
-
-// ---------- Controle por temperatura (frango, 1ª a 3ª semana) ----------
-// As lâmpadas também aquecem. Abaixo do mínimo acendem as duas, até chegar a
-// 1,5 °C acima dele. Acima do máximo apagam. No resto, vale o programa de luz.
-// Sem leitura de temperatura, ficam apagadas.
-Saida saidaComTemperatura(uint16_t m) {
-  Programa p = programaAtual();
-  if (isnan(temperatura)) { aquecendo = false; return NENHUMA; }
-
-  if (temperatura < p.tempMin) aquecendo = true;
-  else if (temperatura >= p.tempMin + 1.5) aquecendo = false;
-
-  if (temperatura > p.tempMax) quenteDemais = true;
-  else if (temperatura <= p.tempMax - 0.5) quenteDemais = false;
-
-  if (aquecendo) return AMBAS;
-  if (quenteDemais) return NENHUMA;
-  return saidaAutomatica(m);
-}
-
-Saida saidaDoAutomatico(uint16_t m) {
-  if (fase == FRANGO && semanaLote <= 3) return saidaComTemperatura(m);
-  return saidaAutomatica(m);  // 4ª semana em diante e poedeiras: só o horário
 }
 
 void aplicarSaida(Saida s) {
@@ -210,7 +192,7 @@ void tocarBuzzer() {
 // Aplica a saída do modo atual. Chamada no loop e logo depois de cada comando,
 // para o relé e o estado mudarem na hora (sem esperar o próximo ciclo de 2 s).
 void atualizarSaida(uint16_t minutos) {
-  if (modo == AUTOMATICO) aplicarSaida(saidaDoAutomatico(minutos));
+  if (modo == AUTOMATICO) aplicarSaida(saidaAutomatica(minutos));
   else if (modo == MANUAL) aplicarSaida(saidaManual);
   else aplicarSaida(NENHUMA);
 }
@@ -271,8 +253,8 @@ void tratarBotoes() {
 void escreverLinha(uint8_t linha, const char* texto) {
   char buf[17];
   snprintf(buf, sizeof(buf), "%-16s", texto);
-  lcd.setCursor(0, linha);
-  lcd.print(buf);
+  lcd->setCursor(0, linha);
+  lcd->print(buf);
 }
 
 void atualizarTela(const RtcDateTime &agora) {
@@ -299,63 +281,6 @@ void atualizarTela(const RtcDateTime &agora) {
   memcpy(lcdL2, l2, sizeof(lcdL2));
   escreverLinha(0, l1);
   escreverLinha(1, l2);
-}
-
-// ---------- Painel web ----------
-void paginaInicial() {
-  Programa p = programaAtual();
-  RtcDateTime agora = relogio.GetDateTime();
-  char hora[6];
-  snprintf(hora, sizeof(hora), "%02u:%02u", agora.Hour(), agora.Minute());
-
-  String h = F("<!DOCTYPE html><html><head><meta charset='utf-8'>"
-               "<meta name='viewport' content='width=device-width'>"
-               "<meta http-equiv='refresh' content='5'><title>Galinheiro</title></head>"
-               "<body style='font-family:sans-serif;max-width:420px;margin:auto'>");
-  h += "<h2>Galinheiro</h2>";
-  h += "<p>Hora: " + String(hora) + "</p>";
-  h += "<p>Temperatura: " + (isnan(temperatura) ? String("--") : String(temperatura, 1)) + " &deg;C";
-  h += sensorDsOk ? " (DS18B20)" : (isnan(temperatura) ? "" : " (DHT11, reserva)");
-  h += "</p>";
-  h += "<p>Umidade: " + (isnan(umidade) ? String("--") : String(umidade, 0)) + " %</p>";
-  h += "<p>Faixa da fase: " + String(p.tempMin, 0) + " a " + String(p.tempMax, 0) + " &deg;C</p>";
-  h += "<p>Modo: <b>" + String(NOME_MODO[modo]) + "</b> | Luz: <b>" + String(NOME_SAIDA[saidaAtual]) + "</b></p>";
-  if (alarme) h += isnan(temperatura) ? "<p style='color:red'><b>Falha nos sensores</b></p>"
-                                      : "<p style='color:red'><b>Temperatura fora da faixa</b></p>";
-  h += "<p>Modo: <a href='/modo?m=0'>Auto</a> | <a href='/modo?m=1'>Manual</a> | <a href='/modo?m=2'>Monitor</a></p>";
-  h += "<p>Saida manual: <a href='/saida?s=0'>Desl.</a> | <a href='/saida?s=1'>Quente</a> | "
-       "<a href='/saida?s=2'>Fria</a> | <a href='/saida?s=3'>Ambas</a></p>";
-  h += "<p>Fase: <a href='/fase?f=1'>Postura</a> | Frango semana ";
-  for (int s = 1; s <= 6; s++) h += "<a href='/fase?f=0&sem=" + String(s) + "'>" + String(s) + "</a> ";
-  h += "</p>";
-  h += "<form action='/hora'>Acertar hora: <input name='h' size='2' inputmode='numeric'>:"
-       "<input name='min' size='2' inputmode='numeric'> <button>OK</button></form>";
-  h += "</body></html>";
-  servidor.send(200, "text/html", h);
-}
-
-void voltar() { servidor.sendHeader("Location", "/"); servidor.send(303); }
-
-// Com ?json=1 (painel novo) responde em JSON; sem ele, volta para a página
-void responder() {
-  if (servidor.arg("json") == "1") servidor.send(200, "application/json", "{\"ok\":true}");
-  else voltar();
-}
-
-void responderErro(const char* erro) {
-  char buf[96];
-  snprintf(buf, sizeof(buf), "{\"ok\":false,\"erro\":\"%s\"}", erro);
-  servidor.send(400, "application/json", buf);
-}
-
-// Lê um parâmetro de 1 ou 2 dígitos. Devolve false se faltar ou não for número.
-bool lerNumero(const char* nome, int &valor) {
-  if (!servidor.hasArg(nome)) return false;
-  String s = servidor.arg(nome);
-  if (s.length() == 0 || s.length() > 2) return false;
-  for (unsigned int i = 0; i < s.length(); i++) if (!isDigit(s[i])) return false;
-  valor = s.toInt();
-  return true;
 }
 
 // ---------- Temperatura máxima por semana ----------
@@ -392,6 +317,11 @@ bool lerDecimal(const String &texto, float &valor) {
 }
 
 void voltarConfig(bool ok) {
+  if (servidor.arg("json") == "1") {
+    if (ok) servidor.send(200, "application/json", "{\"ok\":true}");
+    else servidor.send(400, "application/json", "{\"ok\":false,\"erro\":\"valor invalido\"}");
+    return;
+  }
   servidor.sendHeader("Location", ok ? "/config?ok=1" : "/config?erro=1");
   servidor.send(303);
 }
@@ -456,6 +386,72 @@ void paginaConfig() {
        "<p><a href='/padrao'>Restaurar padr&atilde;o</a> | <a href='/simples'>Voltar</a></p>"
        "</body></html>";
   servidor.send(200, "text/html", h);
+}
+
+// ---------- Painel web ----------
+void paginaInicial() {
+  Programa p = programaAtual();
+  RtcDateTime agora = relogio.GetDateTime();
+  char hora[20];
+  snprintf(hora, sizeof(hora), "%02u/%02u/%04u %02u:%02u", agora.Day(), agora.Month(),
+           agora.Year(), agora.Hour(), agora.Minute());
+
+  String h = F("<!DOCTYPE html><html><head><meta charset='utf-8'>"
+               "<meta name='viewport' content='width=device-width'>"
+               "<meta http-equiv='refresh' content='5'><title>Galinheiro</title></head>"
+               "<body style='font-family:sans-serif;max-width:420px;margin:auto'>");
+  h += "<h2>Galinheiro</h2>";
+  h += "<p>Data/hora: " + String(hora) + "</p>";
+  h += "<p>Temperatura: " + (isnan(temperatura) ? String("--") : String(temperatura, 1)) + " &deg;C";
+  h += sensorDsOk ? " (DS18B20)" : (isnan(temperatura) ? "" : " (DHT11, reserva)");
+  h += "</p>";
+  h += "<p>Umidade: " + (isnan(umidade) ? String("--") : String(umidade, 0)) + " %</p>";
+  h += "<p>Faixa da fase: " + String(p.tempMin, 0) + " a " + String(p.tempMax, 0) + " &deg;C</p>";
+  h += "<p>Modo: <b>" + String(NOME_MODO[modo]) + "</b> | Luz: <b>" + String(NOME_SAIDA[saidaAtual]) + "</b></p>";
+  if (alarme) {
+    h += isnan(temperatura) ? "<p style='color:red'><b>Falha nos sensores</b>"
+                            : "<p style='color:red'><b>Temperatura fora da faixa</b>";
+    h += silenciado ? " (som silenciado)</p>" : " <a href='/silenciar'>Silenciar</a></p>";
+  }
+  h += "<p>Modo: <a href='/modo?m=0'>Auto</a> | <a href='/modo?m=1'>Manual</a> | <a href='/modo?m=2'>Monitor</a></p>";
+  h += "<p>Saida manual: <a href='/saida?s=0'>Desl.</a> | <a href='/saida?s=1'>Quente</a> | "
+       "<a href='/saida?s=2'>Fria</a> | <a href='/saida?s=3'>Ambas</a></p>";
+  h += "<p>Fase: <a href='/fase?f=1'>Postura</a> | Frango semana ";
+  for (int s = 1; s <= 6; s++) h += "<a href='/fase?f=0&sem=" + String(s) + "'>" + String(s) + "</a> ";
+  h += "</p>";
+  h += "<form action='/hora'>Acertar hora: <input name='h' size='2' inputmode='numeric'>:"
+       "<input name='min' size='2' inputmode='numeric'> <button>OK</button></form>";
+  // Copia data e hora do celular para o relógio (corrige o desvio do DS1302)
+  h += "<p><button onclick=\"var d=new Date();location='/hora?a='+d.getFullYear()+'&mes='+(d.getMonth()+1)"
+       "+'&d='+d.getDate()+'&h='+d.getHours()+'&min='+d.getMinutes()+'&s='+d.getSeconds()\">"
+       "Usar hora do celular</button></p>";
+  h += "<p><a href='/config'>Limites de temperatura</a></p>";
+  h += "</body></html>";
+  servidor.send(200, "text/html", h);
+}
+
+void voltar() { servidor.sendHeader("Location", "/"); servidor.send(303); }
+
+// Com ?json=1 (painel novo) responde em JSON; sem ele, volta para a página
+void responder() {
+  if (servidor.arg("json") == "1") servidor.send(200, "application/json", "{\"ok\":true}");
+  else voltar();
+}
+
+void responderErro(const char* erro) {
+  char buf[96];
+  snprintf(buf, sizeof(buf), "{\"ok\":false,\"erro\":\"%s\"}", erro);
+  servidor.send(400, "application/json", buf);
+}
+
+// Lê um parâmetro de 1 ou 2 dígitos. Devolve false se faltar ou não for número.
+bool lerNumero(const char* nome, int &valor) {
+  if (!servidor.hasArg(nome)) return false;
+  String s = servidor.arg(nome);
+  if (s.length() == 0 || s.length() > 2) return false;
+  for (unsigned int i = 0; i < s.length(); i++) if (!isDigit(s[i])) return false;
+  valor = s.toInt();
+  return true;
 }
 
 // ---------- API para o painel: GET /api/estado ----------
@@ -538,6 +534,10 @@ void configurarServidor() {
   servidor.on("/config", HTTP_GET, paginaConfig);
   servidor.on("/limites", HTTP_GET, salvarLimites);
   servidor.on("/padrao", HTTP_GET, restaurarPadrao);
+  servidor.on("/silenciar", [] {
+    if (alarme) silenciado = true;
+    responder();
+  });
   servidor.on("/modo", [] {
     modo = (Modo)constrain(servidor.arg("m").toInt(), 0, 2);
     memoria.putUChar("modo", modo); atualizarSaidaAgora(); responder();
@@ -564,7 +564,27 @@ void configurarServidor() {
       return;
     }
     RtcDateTime a = relogio.GetDateTime();
-    relogio.SetDateTime(RtcDateTime(a.Year(), a.Month(), a.Day(), hh, mm, 0));
+    uint16_t ano = a.Year();
+    uint8_t mes = a.Month(), dia = a.Day(), ss = 0;
+    int v;
+    if (servidor.hasArg("a")) {  // data opcional: a (4 dígitos), mes, d
+      String s = servidor.arg("a");
+      if (s.length() != 4 || s.toInt() < 2000 || s.toInt() > 2099) {
+        responderErro("ano invalido");
+        return;
+      }
+      ano = s.toInt();
+    }
+    if (servidor.hasArg("mes")) {
+      if (!lerNumero("mes", v) || v < 1 || v > 12) { responderErro("mes invalido"); return; }
+      mes = v;
+    }
+    if (servidor.hasArg("d")) {
+      if (!lerNumero("d", v) || v < 1 || v > 31) { responderErro("dia invalido"); return; }
+      dia = v;
+    }
+    if (servidor.hasArg("s") && lerNumero("s", v) && v <= 59) ss = v;
+    relogio.SetDateTime(RtcDateTime(ano, mes, dia, hh, mm, ss));
     responder();
   });
   servidor.onNotFound([] {
@@ -594,8 +614,18 @@ void setup() {
   Serial.begin(115200);
   Wire.begin(21, 22);
 
-  lcd.init();
-  lcd.backlight();
+  // Procura o LCD no barramento I2C (0x20 a 0x3F) e usa o primeiro que responder
+  uint8_t enderecoLcd = ENDERECO_LCD;
+  bool achou = false;
+  for (uint8_t a = 0x20; a <= 0x3F && !achou; a++) {
+    Wire.beginTransmission(a);
+    if (Wire.endTransmission() == 0) { enderecoLcd = a; achou = true; }
+  }
+  if (achou) Serial.printf("LCD encontrado no endereco 0x%02X\n", enderecoLcd);
+  else Serial.println("Nenhum dispositivo I2C encontrado: confira SDA (D21), SCL (D22), VCC e GND do LCD");
+  lcd = new LiquidCrystal_I2C(enderecoLcd, 16, 2);
+  lcd->init();
+  lcd->backlight();
   escreverLinha(0, "Galinheiro TCC");
   escreverLinha(1, "Iniciando...");
 
@@ -606,10 +636,10 @@ void setup() {
   iniciarRelogio();
 
   memoria.begin("galinheiro", false);
-  modo        = (Modo)memoria.getUChar("modo", AUTOMATICO);
-  saidaManual = (Saida)memoria.getUChar("saida", NENHUMA);
-  fase        = (Fase)memoria.getUChar("fase", FRANGO);
-  semanaLote  = memoria.getUChar("semana", 1);
+  modo        = (Modo) constrain(memoria.getUChar("modo",  AUTOMATICO), 0, 2);
+  saidaManual = (Saida)constrain(memoria.getUChar("saida", NENHUMA), 0, 3);
+  fase        = (Fase) constrain(memoria.getUChar("fase",  FRANGO), 0, 1);
+  semanaLote  = constrain(memoria.getUChar("semana", 1), 1, 6);
   carregarMaximas();
 
   // Arquivos do painel. Se o LittleFS não estiver gravado, segue sem ele

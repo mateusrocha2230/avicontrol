@@ -48,7 +48,10 @@ export interface Conexao {
   definirModo(m: Modo): Promise<void>;
   definirSaida(s: Saida): Promise<void>;
   definirFase(f: Fase, semana: number): Promise<void>;
-  acertarHora(h: number, min: number): Promise<void>;
+  /** Com data, envia também dia, mês, ano e segundos (rota /hora do firmware). */
+  acertarHora(h: number, min: number, data?: Date): Promise<void>;
+  /** Silencia o buzzer; o aviso continua até a temperatura voltar à faixa. */
+  silenciar(): Promise<void>;
   lerLimites(): Promise<Limites>;
   /** Rejeita se o controlador recusar os valores (redirecionamento com erro=1). */
   salvarLimites(l: Limites): Promise<void>;
@@ -69,4 +72,11 @@ export function ehEstado(v: unknown): v is Estado {
     typeof e.alarme === 'object' &&
     Array.isArray(e.lcd)
   );
+}
+
+/** Caminho de /hora. Com data: a, mes, d, h, min e s (ver /hora no firmware). */
+export function caminhoHora(h: number, min: number, data?: Date): string {
+  if (!data) return `/hora?h=${h}&min=${min}&json=1`;
+  return `/hora?a=${data.getFullYear()}&mes=${data.getMonth() + 1}&d=${data.getDate()}` +
+    `&h=${h}&min=${min}&s=${data.getSeconds()}&json=1`;
 }

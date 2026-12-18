@@ -1,5 +1,5 @@
 // Todos os textos da interface. Português do Brasil, termos do TCC.
-// Lâmpadas halógenas: no frango até a 3ª semana a temperatura também as comanda.
+// No Automático as luzes seguem só o horário; a temperatura gera aviso.
 
 import type { Fase, Fonte, Modo, Saida } from './api/tipos';
 
@@ -32,7 +32,8 @@ export const T = {
     `Temperatura acima da faixa: ${valor} (máximo ${limite})`,
   tempBaixa: (valor: string, limite: string) =>
     `Temperatura abaixo da faixa: ${valor} (mínimo ${limite})`,
-  instrucaoSilenciar: 'Pressione SELEÇÃO no controlador para silenciar.',
+  instrucaoSilenciar: 'Silencie pelo botão abaixo ou pressione SELEÇÃO no controlador.',
+  silenciarAlarme: 'Silenciar alarme',
   silenciado: 'Som silenciado. O aviso continua até a temperatura voltar à faixa.',
   sensorReserva: 'Usando o sensor reserva DHT11',
   sensorReservaDetalhe: 'O DS18B20 não respondeu. A leitura tem precisão de ±2 °C.',
@@ -62,7 +63,7 @@ export const T = {
   // ---------- Iluminação ----------
   modoOperacao: 'Modo de operação',
   explicacaoModo: {
-    AUTOMATICO: 'Liga e desliga as luzes pelo programa da fase. No frango até a 3ª semana, também pela temperatura.',
+    AUTOMATICO: 'Liga e desliga as luzes pelo programa de luz da fase.',
     MANUAL: 'A saída escolhida abaixo fica acesa. Também muda pelo botão SELEÇÃO.',
     MONITORAMENTO: 'Lâmpadas desligadas. O aparelho só mede, mostra e alerta.',
   } satisfies Record<Modo, string>,
@@ -73,10 +74,7 @@ export const T = {
   luzDas: (inicio: string, fim: string, horas: string) =>
     `Luz das ${inicio} às ${fim} (${horas}). Luz quente nos primeiros e nos últimos 30 min.`,
   legenda: { escuro: 'Apagada', quente: 'Luz quente', fria: 'Luz fria', agora: 'Agora' },
-  notaTemperatura: 'Nesta fase a temperatura não muda as luzes. Ela só gera aviso.',
-  notaAquecimento:
-    'Até a 3ª semana a temperatura tem prioridade: abaixo do mínimo as duas luzes acendem para aquecer; acima do máximo apagam.',
-  aquecendo: 'Aquecendo os pintinhos',
+  notaTemperatura: 'A temperatura não muda as luzes: fora da faixa, ela só gera aviso.',
 
   // ---------- Lote ----------
   fase: 'Fase',

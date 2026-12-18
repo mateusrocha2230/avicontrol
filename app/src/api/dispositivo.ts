@@ -3,7 +3,7 @@
 
 import { caminhoLimites, lerLimitesDoHtml } from '../limites';
 import type { Conexao, Estado, Fase, Limites, Modo, Saida } from './tipos';
-import { FASES, MODOS, SAIDAS, ehEstado } from './tipos';
+import { FASES, MODOS, SAIDAS, caminhoHora, ehEstado } from './tipos';
 
 const LIMITE_MS = 2500;
 
@@ -68,7 +68,8 @@ export function criarConexaoAparelho(): Conexao {
     definirSaida: (s: Saida) => comando(`/saida?s=${SAIDAS.indexOf(s)}&json=1`),
     definirFase: (f: Fase, semana: number) =>
       comando(`/fase?f=${FASES.indexOf(f)}&sem=${semana}&json=1`),
-    acertarHora: (h: number, min: number) => comando(`/hora?h=${h}&min=${min}&json=1`),
+    acertarHora: (h: number, min: number, data?: Date) => comando(caminhoHora(h, min, data)),
+    silenciar: () => comando('/silenciar?json=1'),
     lerLimites,
     salvarLimites: (l: Limites) => pedirRedirecionado(caminhoLimites(l)),
     restaurarPadrao: () => pedirRedirecionado('/padrao'),

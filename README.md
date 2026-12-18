@@ -5,15 +5,12 @@ programa de luz da fase do lote e pela hora do relógio, mede temperatura e
 umidade e avisa (buzzer, LCD e painel) quando a temperatura sai da faixa de
 conforto da fase.
 
-As lâmpadas são tratadas como halógenas, que também aquecem. No modo
-Automático:
+No modo Automático as luzes seguem só o programa de luz da fase. A temperatura
+gera aviso, mas não muda as lâmpadas. A temperatura máxima de cada semana é
+editável (tela Limites do painel ou `/config`); a mínima é fixa.
 
-- **Frango, 1ª a 3ª semana:** abaixo do mínimo da faixa acendem as duas, até a
-  temperatura chegar a 1,5 °C acima do mínimo. Acima do máximo apagam (religam
-  0,5 °C abaixo dele). Entre esses limites, vale o programa de luz. Sem leitura
-  de temperatura, ficam apagadas.
-- **Frango, 4ª a 6ª semana, e poedeiras:** só o horário. A temperatura gera
-  aviso, mas não muda as lâmpadas.
+A lâmpada fria queimou: com `FRIA_SO_DEMONSTRACAO 1` no firmware, o relé dela
+(D25) nunca liga. A saída "Fria" continua no painel, só como demonstração.
 
 ```
 firmware/galinheiro_tcc/galinheiro_tcc.ino   firmware (IDE Arduino 2)
@@ -192,7 +189,11 @@ Organização de `app/src/`:
 | `/modo` | `m` = 0 Automático, 1 Manual, 2 Monitoramento | Troca o modo |
 | `/saida` | `s` = 0 desligada, 1 quente, 2 fria, 3 as duas | Grava a saída manual (vale no modo Manual) |
 | `/fase` | `f` = 0 frango, 1 poedeira; `sem` = 1 a 6 | Troca a fase e a semana do lote |
-| `/hora` | `h` = 0 a 23, `min` = 0 a 59 | Acerta o relógio DS1302 |
+| `/hora` | `h` = 0 a 23, `min` = 0 a 59; opcionais `a` (ano), `mes`, `d`, `s` | Acerta o relógio DS1302 (com data, se vier) |
+| `/silenciar` | | Silencia o buzzer enquanto durar o alarme |
+| `/limites` | `m1` a `m6`, `mp` (°C, ponto ou vírgula) | Grava as máximas; 303 para `/config?ok=1` ou `?erro=1` (com `json=1`, JSON) |
+| `/padrao` | | Volta às máximas de fábrica |
+| `/config` | | Página com as máximas atuais |
 
 Com `json=1`, as rotas respondem `{"ok":true}`; sem ele, voltam para `/`.
 `/hora` responde `400 {"ok":false,"erro":"..."}` se `h` ou `min` faltar ou não
