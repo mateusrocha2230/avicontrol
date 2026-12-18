@@ -230,13 +230,18 @@ export class Simulador {
     this.lcdL2 = l2.slice(0, 16);
   }
 
+  // Aplica a saída do modo atual (no loop e logo depois de cada comando)
+  atualizarSaida(minutos = this.minutosDoDia()): void {
+    if (this.modo === AUTOMATICO) this.aplicarSaida(this.saidaDoAutomatico(minutos));
+    else if (this.modo === MANUAL) this.aplicarSaida(this.saidaManual);
+    else this.aplicarSaida(NENHUMA);
+  }
+
   // ---------- Corpo do loop() a cada 2 s ----------
   loop(): void {
     const minutos = this.minutosDoDia();
     this.lerSensores();
-    if (this.modo === AUTOMATICO) this.aplicarSaida(this.saidaDoAutomatico(minutos));
-    else if (this.modo === MANUAL) this.aplicarSaida(this.saidaManual);
-    else this.aplicarSaida(NENHUMA);
+    this.atualizarSaida(minutos);
     this.verificarAlarme();
     this.atualizarTela();
   }
@@ -244,15 +249,18 @@ export class Simulador {
   // ---------- Rotas do servidor ----------
   rotaModo(m: number): void {
     this.modo = constrain(m, 0, 2);
+    this.atualizarSaida();
   }
 
   rotaSaida(s: number): void {
     this.saidaManual = constrain(s, 0, 3);
+    this.atualizarSaida();
   }
 
   rotaFase(f: number, sem?: number): void {
     this.fase = constrain(f, 0, 1);
     if (sem !== undefined) this.semanaLote = constrain(sem, 1, 6);
+    this.atualizarSaida();
   }
 
   /** GET /limites: valida tudo e só então grava. Devolve false se recusar. */
@@ -306,6 +314,7 @@ export class Simulador {
       faixa: { min: p.tempMin, max: p.tempMax },
       programa: { inicio: hm(p.inicioLuz), fim: hm(p.fimLuz), transicao: p.transicao },
       alarme: { ativo: this.alarme, tipo, silenciado: this.silenciado },
+      friaDemonstracao: true, // como FRIA_SO_DEMONSTRACAO no firmware
       lcd: [this.lcdL1, this.lcdL2],
     };
   }

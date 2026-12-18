@@ -29,6 +29,8 @@ export interface Estado {
   faixa: { min: number; max: number };
   programa: { inicio: string; fim: string; transicao: number };
   alarme: { ativo: boolean; tipo: TipoAlarme; silenciado: boolean };
+  /** Lâmpada fria só em demonstração: o relé dela fica desligado (FRIA_SO_DEMONSTRACAO). */
+  friaDemonstracao?: boolean;
   lcd: [string, string];
 }
 

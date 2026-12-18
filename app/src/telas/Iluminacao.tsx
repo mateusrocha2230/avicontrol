@@ -41,15 +41,22 @@ export function Iluminacao({ c }: { c: Controlador }) {
             label={T.saidaManual}
             isLabelHidden
             orientation={estreito ? 'vertical' : 'horizontal'}
-            value={e?.saidaManual ?? ''}
+            value={e?.modo === 'MANUAL' ? e.saidaManual : ''}
             isDisabled={bloqueado}
-            onChange={(v) => c.executar((x) => x.definirSaida(v as Saida))}
+            onChange={(v) =>
+              c.executar(async (x) => {
+                // Escolher uma saída passa para o modo Manual; sem isso o Automático a ignora
+                if (e?.modo !== 'MANUAL') await x.definirModo('MANUAL');
+                await x.definirSaida(v as Saida);
+              })
+            }
           >
             {SAIDAS.map((s) => (
               <RadioListItem key={s} value={s} label={NOME_SAIDA[s]} />
             ))}
           </RadioList>
           {e && e.modo !== 'MANUAL' && <Text color="secondary">{T.saidaVale}</Text>}
+          {e?.friaDemonstracao && <Text color="secondary">{T.friaDemonstracao}</Text>}
           <Text>
             {T.luzAgora}: {e ? <span className="av-luz" data-saida={e.saidaAtual}>{LUZ_ACESA[e.saidaAtual]}</span> : T.semDado}
           </Text>

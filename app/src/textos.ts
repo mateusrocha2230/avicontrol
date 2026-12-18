@@ -67,7 +67,8 @@ export const T = {
     MONITORAMENTO: 'Lâmpadas desligadas. O aparelho só mede, mostra e alerta.',
   } satisfies Record<Modo, string>,
   saidaManual: 'Saída manual',
-  saidaVale: 'A escolha vale quando o modo for Manual.',
+  saidaVale: 'Ao escolher uma saída, o modo passa para Manual.',
+  friaDemonstracao: 'Demonstração: o relé da lâmpada fria fica desligado.',
   programaHoje: 'Programa de luz de hoje',
   luzDas: (inicio: string, fim: string, horas: string) =>
     `Luz das ${inicio} às ${fim} (${horas}). Luz quente nos primeiros e nos últimos 30 min.`,

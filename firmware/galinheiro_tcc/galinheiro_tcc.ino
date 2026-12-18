@@ -48,6 +48,11 @@
 #define RELE_LIGA    LOW
 #define RELE_DESLIGA HIGH
 
+// Lâmpada fria queimada: com 1, o relé da fria (D25) nunca liga. A saída FRIA
+// continua existindo no painel e no LCD, só como demonstração.
+// Volte para 0 quando trocar a lâmpada.
+#define FRIA_SO_DEMONSTRACAO 1
+
 const char* WIFI_NOME  = "Galinheiro-TCC";
 const char* WIFI_SENHA = "ifrn2026";
 
@@ -165,7 +170,8 @@ Saida saidaDoAutomatico(uint16_t m) {
 
 void aplicarSaida(Saida s) {
   digitalWrite(PINO_RELE_QUENTE, (s == QUENTE || s == AMBAS) ? RELE_LIGA : RELE_DESLIGA);
-  digitalWrite(PINO_RELE_FRIA,   (s == FRIA   || s == AMBAS) ? RELE_LIGA : RELE_DESLIGA);
+  bool fria = !FRIA_SO_DEMONSTRACAO && (s == FRIA || s == AMBAS);
+  digitalWrite(PINO_RELE_FRIA, fria ? RELE_LIGA : RELE_DESLIGA);
   saidaAtual = s;
 }
 
@@ -201,6 +207,14 @@ void tocarBuzzer() {
   else noTone(PINO_BUZZER);
 }
 
+// Aplica a saída do modo atual. Chamada no loop e logo depois de cada comando,
+// para o relé e o estado mudarem na hora (sem esperar o próximo ciclo de 2 s).
+void atualizarSaida(uint16_t minutos) {
+  if (modo == AUTOMATICO) aplicarSaida(saidaDoAutomatico(minutos));
+  else if (modo == MANUAL) aplicarSaida(saidaManual);
+  else aplicarSaida(NENHUMA);
+}
+
 // ---------- Relógio DS1302 ----------
 uint16_t minutosDoDia(const RtcDateTime &t) {
   return t.Hour() * 60 + t.Minute();
@@ -216,6 +230,10 @@ void iniciarRelogio() {
     Serial.println("RTC sem hora valida: ajustando para a hora da compilacao");
     relogio.SetDateTime(compilado);
   }
+}
+
+void atualizarSaidaAgora() {
+  atualizarSaida(minutosDoDia(relogio.GetDateTime()));
 }
 
 // ---------- Botões (com filtro de repique) ----------
@@ -236,12 +254,14 @@ void tratarBotoes() {
   if (apertou(PINO_BOTAO_MODO, antModo, tModo)) {
     modo = (Modo)((modo + 1) % 3);
     memoria.putUChar("modo", modo);
+    atualizarSaidaAgora();
   }
   if (apertou(PINO_BOTAO_SEL, antSel, tSel)) {
     if (alarme && !silenciado) silenciado = true;  // primeiro silencia o alarme
     else if (modo == MANUAL) {
       saidaManual = (Saida)((saidaManual + 1) % 4);
       memoria.putUChar("saida", saidaManual);
+      atualizarSaidaAgora();
     }
   }
 }
@@ -457,7 +477,7 @@ void enviarEstado() {
     else tipo = "TEMP_ALTA";
   }
 
-  char json[700];
+  char json[768];
   snprintf(json, sizeof(json),
     "{\"versao\":\"2.0\","
     "\"hora\":\"%02u:%02u\",\"data\":\"%02u/%02u/%04u\",\"horaValida\":%s,"
@@ -467,6 +487,7 @@ void enviarEstado() {
     "\"faixa\":{\"min\":%g,\"max\":%g},"
     "\"programa\":{\"inicio\":\"%02u:%02u\",\"fim\":\"%02u:%02u\",\"transicao\":%u},"
     "\"alarme\":{\"ativo\":%s,\"tipo\":\"%s\",\"silenciado\":%s},"
+    "\"friaDemonstracao\":%s,"
     "\"lcd\":[\"%s\",\"%s\"]}",
     agora.Hour(), agora.Minute(), agora.Day(), agora.Month(), agora.Year(),
     relogio.IsDateTimeValid() ? "true" : "false",
@@ -476,6 +497,7 @@ void enviarEstado() {
     p.tempMin, p.tempMax,
     p.inicioLuz / 60, p.inicioLuz % 60, p.fimLuz / 60, p.fimLuz % 60, p.transicao,
     alarme ? "true" : "false", tipo, silenciado ? "true" : "false",
+    FRIA_SO_DEMONSTRACAO ? "true" : "false",
     lcdL1, lcdL2);
 
   servidor.sendHeader("Cache-Control", "no-store");
@@ -518,16 +540,17 @@ void configurarServidor() {
   servidor.on("/padrao", HTTP_GET, restaurarPadrao);
   servidor.on("/modo", [] {
     modo = (Modo)constrain(servidor.arg("m").toInt(), 0, 2);
-    memoria.putUChar("modo", modo); responder();
+    memoria.putUChar("modo", modo); atualizarSaidaAgora(); responder();
   });
   servidor.on("/saida", [] {
     saidaManual = (Saida)constrain(servidor.arg("s").toInt(), 0, 3);
-    memoria.putUChar("saida", saidaManual); responder();
+    memoria.putUChar("saida", saidaManual); atualizarSaidaAgora(); responder();
   });
   servidor.on("/fase", [] {
     fase = (Fase)constrain(servidor.arg("f").toInt(), 0, 1);
     if (servidor.hasArg("sem")) semanaLote = constrain(servidor.arg("sem").toInt(), 1, 6);
     memoria.putUChar("fase", fase); memoria.putUChar("semana", semanaLote);
+    atualizarSaidaAgora();
     responder();
   });
   servidor.on("/hora", [] {  // exemplo: /hora?h=14&min=30
@@ -610,9 +633,7 @@ void loop() {
     uint16_t minutos = minutosDoDia(agora);
 
     lerSensores();
-    if (modo == AUTOMATICO) aplicarSaida(saidaDoAutomatico(minutos));
-    else if (modo == MANUAL) aplicarSaida(saidaManual);
-    else aplicarSaida(NENHUMA);
+    atualizarSaida(minutos);
     verificarAlarme();
     atualizarTela(agora);
 

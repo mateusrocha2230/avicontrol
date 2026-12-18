@@ -338,3 +338,20 @@ describe('controle por temperatura: frango, 1ª a 3ª semana', () => {
     expect(s.temperatura).toBeGreaterThan(30);
   });
 });
+
+describe('saída aplicada logo depois do comando', () => {
+  it('troca a saída na hora, sem esperar o próximo loop()', () => {
+    const sim = novo();
+    sim.rotaModo(MANUAL);
+    sim.rotaSaida(QUENTE);
+    expect(sim.estado().saidaAtual).toBe('QUENTE');
+    sim.rotaSaida(FRIA);
+    expect(sim.estado().saidaAtual).toBe('FRIA');
+    sim.rotaModo(MONITORAMENTO);
+    expect(sim.estado().saidaAtual).toBe('DESLIGADA');
+  });
+
+  it('informa que a lâmpada fria é só demonstração', () => {
+    expect(novo().estado().friaDemonstracao).toBe(true);
+  });
+});
